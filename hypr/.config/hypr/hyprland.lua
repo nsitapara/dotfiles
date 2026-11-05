@@ -11,6 +11,9 @@ dofile((os.getenv("OMARCHY_PATH") or "/usr/share/omarchy") .. "/default/hypr/boo
 -- omarchy_preinstalled_bindings = false
 
 -- Load Omarchy defaults.
+-- Keep the normal pointer at startup. Omarchy's temporary cursor theme triggers
+-- a cursor-loading crash in Hyprland 0.56.2. Set this before its startup hook.
+omarchy_startup_cursor_pending = false
 require("default.hypr.omarchy")
 
 -- Put your personal overrides in these files. They're loaded after Omarchy's
@@ -24,6 +27,10 @@ require("hypr.autostart")
 
 -- Toggle config flags dynamically.
 require("default.hypr.toggles")
+
+-- Fall back to Xcursor while Hyprland 0.56.2 crashes loading hyprcursor images.
+-- Keep this here: Omarchy's toggle loader skips our symlinked toggles directory.
+hl.config({ cursor = { enable_hyprcursor = false } })
 
 -- Add any other personal Hyprland configuration below.
 -- o.window("qemu", { workspace = "5" })
