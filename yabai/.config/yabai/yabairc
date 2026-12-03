@@ -100,7 +100,9 @@ done
 
 # Native Space/display activation can leave Finder active with no focused window.
 # Keyboard/bar switches also run this guard, including clicks on the current Space.
-for event in space_changed display_changed; do
+# Closing an app's last window leaves that app frontmost with nothing focused,
+# so the same guard selects the window that remains.
+for event in space_changed display_changed window_destroyed; do
     yabai -m signal --add label="dotfiles-focus-$event" event="$event" \
         action="$release"'/usr/bin/python3 "$HOME/.config/yabai/scripts/focus-space.py" --restore'
 done

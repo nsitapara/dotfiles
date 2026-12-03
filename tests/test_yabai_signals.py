@@ -27,6 +27,12 @@ class SignalActionTests(unittest.TestCase):
         self.assertGreaterEqual(len(starts), 10)
         self.assertEqual(set(starts), {'"$release"\''})
 
+    def test_closing_a_window_runs_the_focus_repair(self):
+        events = re.search(r'^for event in (.*); do\n\s+yabai -m signal --add label="dotfiles-focus-\$event"',
+                           YABAIRC, re.M)
+        assert events, 'yabairc no longer registers the focus repair'
+        self.assertIn('window_destroyed', events.group(1).split())
+
     def test_client_sees_end_of_reply_while_the_action_still_runs(self):
         reader, writer = os.pipe()
         inherited = 20  # yabai's accepted sockets get the lowest free numbers.
