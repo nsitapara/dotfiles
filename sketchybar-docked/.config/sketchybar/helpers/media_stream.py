@@ -20,6 +20,9 @@ import sys
 import tempfile
 import time
 
+# SbarLua puts a 60-second alarm on exec children. This is a persistent provider.
+signal.alarm(0)
+
 ALLOWED_BUNDLES = {
     "com.jpochyla.psst",
     "com.spotify.client",
