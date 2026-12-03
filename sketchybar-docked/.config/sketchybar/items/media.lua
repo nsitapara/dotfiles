@@ -9,7 +9,8 @@ local whitelist = { ["Spotify"] = true,
 -- Event-driven Now Playing bridge for macOS 15.4+ where SketchyBar's native
 -- `media_change` event no longer receives MediaRemote updates.
 sbar.add("event", "media_control_change")
-sbar.exec('exec /usr/bin/python3 "$CONFIG_DIR/helpers/media_stream.py"')
+sbar.exec("killall media_stream >/dev/null 2>&1; "
+  .. "exec $CONFIG_DIR/helpers/event_providers/media_stream/bin/media_stream media_control_change")
 
 local media_cmd = 'if command -v media-control >/dev/null 2>&1; then media-control %s; '
   .. 'elif [ -x /opt/homebrew/bin/media-control ]; then /opt/homebrew/bin/media-control %s; '

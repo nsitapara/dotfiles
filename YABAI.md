@@ -552,6 +552,8 @@ lua tests/test_service_mode.lua "$PWD"
 lua tests/test_keep_awake_widget.lua "$PWD"
 swiftc sketchybar/.config/sketchybar/helpers/event_providers/keep_awake/keep_awake_logic.swift \
   tests/test_keep_awake.swift -o /tmp/test-keep-awake && /tmp/test-keep-awake
+swiftc sketchybar/.config/sketchybar/helpers/event_providers/media_stream/media_state.swift \
+  tests/test_media_stream.swift -o /tmp/test-media-stream && /tmp/test-media-stream
 ```
 
 These tests simulate the desktop commands. They check failure recovery,
