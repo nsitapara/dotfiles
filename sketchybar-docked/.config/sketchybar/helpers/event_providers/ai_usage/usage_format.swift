@@ -1,4 +1,5 @@
-// Pure formatting shared by the ai_usage provider and its test.
+// Pure parsing and formatting shared by the ai_usage provider and its test.
+import Foundation
 
 let week: Double = 7 * 24 * 3600
 
@@ -18,4 +19,18 @@ func formatUsage(_ windows: [UsageWindow]) -> String? {
     else { return nil }
     let named = readings.count > 1 && shown != 0 && readings[shown].seconds == week
     return (named ? "W " : "") + String(Int(readings[shown].used.rounded())) + "%"
+}
+
+/// The Gemini group's windows from `agy usage --json`, 5-hour first so
+/// formatUsage treats it as the primary one (agy lists the weekly bucket first).
+func antigravityWindows(_ response: [String: Any]) -> [UsageWindow] {
+    let data = (response["command"] as? [String: Any])?["data"] as? [String: Any]
+    let groups = data?["groups"] as? [[String: Any]] ?? []
+    guard let gemini = groups.first(where: { ($0["name"] as? String)?.hasPrefix("Gemini") == true }),
+          let buckets = gemini["buckets"] as? [[String: Any]] else { return [] }
+    return [("5h", 5 * 3600.0), ("weekly", week)].map { window, seconds in
+        let bucket = buckets.first { $0["window"] as? String == window }
+        let remaining = (bucket?["remaining_fraction"] as? NSNumber)?.doubleValue
+        return UsageWindow(used: remaining.map { (1 - $0) * 100 }, seconds: seconds)
+    }
 }

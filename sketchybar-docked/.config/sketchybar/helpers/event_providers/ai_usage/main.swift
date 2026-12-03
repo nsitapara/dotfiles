@@ -1,7 +1,8 @@
-// Claude and Codex plan usage for the bar, without the CodexBar app or CLI.
-// Every <seconds> it asks each service's usage endpoint directly, using the
-// login token its own CLI already stores, and fires one SketchyBar event:
-//   <event> claude='W 82%' codex='6%'
+// Claude, Codex and Antigravity plan usage for the bar, without the CodexBar
+// app or CLI. Every <seconds> it asks Claude's and Codex's usage endpoints
+// directly, using the login token each CLI already stores, runs
+// `agy usage --json` for Antigravity, and fires one SketchyBar event:
+//   <event> claude='W 82%' codex='6%' antigravity='100%'
 // A provider that fails is left out, so the bar keeps its last reading.
 //
 // Usage: ai_usage <event-name> <seconds>
@@ -18,15 +19,22 @@ let event = args[1]
 // SbarLua puts a 60-second alarm on exec children; this one runs forever.
 alarm(0)
 
+/// Output of a successful run, or nil. A run past `timeout` seconds is killed.
 @discardableResult
-func run(_ path: String, _ arguments: [String]) -> Data? {
+func run(_ path: String, _ arguments: [String], timeout: Double? = nil) -> Data? {
     let task = Process()
     task.executableURL = URL(fileURLWithPath: path)
     task.arguments = arguments
     let output = Pipe()
+    task.standardInput = FileHandle.nullDevice
     task.standardOutput = output
     task.standardError = FileHandle.nullDevice
     guard (try? task.run()) != nil else { return nil }
+    if let timeout {
+        DispatchQueue.global().asyncAfter(deadline: .now() + timeout) {
+            if task.isRunning { task.terminate() }
+        }
+    }
     let data = output.fileHandleForReading.readDataToEndOfFile()
     task.waitUntilExit()
     return task.terminationStatus == 0 ? data : nil
@@ -98,6 +106,17 @@ func codexUsage() async throws -> String? {
     return formatUsage(windows)
 }
 
+// Antigravity's CLI reads its own keychain login and asks Google for the quota.
+// --log-file /dev/null stops each run leaving a log in ~/.gemini/antigravity-cli.
+// Stdin is closed and a stuck run is killed, so a logged-out agy waiting on a
+// browser sign-in can't hold up the other readings.
+func antigravityUsage() -> String? {
+    let agy = NSHomeDirectory() + "/.local/bin/agy"
+    guard let response = object(run(agy, ["--log-file", "/dev/null", "usage", "--json"], timeout: 20)),
+          response["status"] as? String == "SUCCESS" else { return nil }
+    return formatUsage(antigravityWindows(response))
+}
+
 run("/opt/homebrew/bin/sketchybar", ["--add", "event", event])
 var claudeNotBefore = Date.distantPast
 while true {
@@ -110,6 +129,7 @@ while true {
         } catch {}
     }
     if let text = try? await codexUsage() { fields.append("codex=" + text) }
+    if let text = antigravityUsage() { fields.append("antigravity=" + text) }
     if !fields.isEmpty {
         run("/opt/homebrew/bin/sketchybar", ["--trigger", event] + fields)
     }
