@@ -48,7 +48,10 @@ this Mac: it posts real gestures and clicks), push, fast-forward `master`, then 
 The app keeps one bundle id, so macOS holds one permission for it and a rebuild replaces
 it. To swap builds without leaving the service on a missing binary: copy the running app
 to `Yabai Fork previous.app`, point `/opt/homebrew/bin/yabai` at the copy, move the old
-`Yabai Fork.app` away, build, approve the new app, then run `use-yabai-fork.py activate`.
+`Yabai Fork.app` away and build. Then stop yabai (`launchctl remove local.dotfiles.yabai`)
+before touching its permission: removing the permission from a running yabai freezes mouse
+clicks until the process is killed. Approve the new app, point the link at it and start
+yabai with `./wm.sh yabai` (or run `use-yabai-fork.py activate` while the job is loaded).
 Expect a rollback to the previous build to need its permission added again.
 
 ## Known behaviour
