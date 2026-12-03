@@ -4,6 +4,7 @@ import fcntl
 import json
 import os
 from pathlib import Path
+import subprocess
 import sys
 import time
 
@@ -11,12 +12,19 @@ import time
 sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
 from wm_client import run
 
+QUERY_PROPS = {
+    '--windows': 'id,pid,space,is-visible,is-minimized,is-hidden',
+    '--spaces': 'is-visible',
+}
+
 
 def command(*args):
     return run('yabai', '-m', *args, check=False, timeout=2)
 
 
 def query(*args):
+    if args and args[0] in QUERY_PROPS and (len(args) == 1 or str(args[1]).startswith('--')):
+        args = (args[0], QUERY_PROPS[args[0]]) + args[1:]
     result = command('query', *args)
     return json.loads(result.stdout) if result.returncode == 0 else None
 
@@ -48,6 +56,12 @@ def focus_previous(state):
         if not space:
             raise RuntimeError('Previous window workspace is unavailable')
         if not space.get('is-visible'):
+            try:
+                subprocess.Popen(['sketchybar', '--trigger', 'yabai_space_focus',
+                                  'TARGET=' + str(target['space'])],
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            except OSError:
+                pass
             # Match Cmd+number: activate the Space explicitly, avoiding the
             # animated macOS switch caused by focusing an off-Space window.
             result = command('space', '--focus', target['space'])

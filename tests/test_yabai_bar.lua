@@ -340,4 +340,9 @@ events["yabai.observer:yabai_windows_changed"]({})
 lagging.spaces[1]["has-focus"], lagging.spaces[4]["has-focus"] = true, false -- the pin mutated the shared frame
 callbacks[#callbacks](lagging)
 assert(items["yabai.space.3"].props.icon.color == 1, "An expired announcement no longer pins the focus")
+local before_focus_event = #callbacks
+events["yabai.observer:yabai_windows_changed"]({EVENT="window_focused", WINDOW_ID="10"})
+assert(#callbacks == before_focus_event, "window_focused must not trigger a full pill query")
+assert(commands[#commands]:find("query --windows id,pid,space,app", 1, true),
+       "Window queries must request only the fields rendered by pills")
 print("SketchyBar rendering, stable app order, persistent slots, display mapping, clicks, and event coalescing passed")

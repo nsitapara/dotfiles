@@ -1,6 +1,9 @@
 import importlib.util
+import json
 from pathlib import Path
+import tempfile
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location(
@@ -48,6 +51,42 @@ class WorkspaceMemoryTests(unittest.TestCase):
         saved = {'40': 'ws4', '70': 'ws1'}
         now = spaces(['ws1', 'ws3', 'ws5'], ['ws2'])
         self.assertEqual(memory.moves(saved, now, [{'id': 40, 'space': 1}]), [])
+
+    def test_save_uses_filtered_queries_and_skips_unchanged_writes(self):
+        full = spaces(['ws1', 'ws3', 'ws5'], ['ws2', 'ws4', 'ws6'])
+        windows = [{'id': 10, 'space': 1, 'is-sticky': False}]
+        queries = []
+
+        def fake_query(*args):
+            queries.append(args)
+            if args[0] == '--spaces':
+                return full
+            if args[0] == '--windows':
+                return windows
+            if args[0] == '--displays':
+                return [LAPTOP, LG]
+            raise AssertionError(args)
+
+        with tempfile.TemporaryDirectory() as directory:
+            state = Path(directory)
+            layout_path = state / 'display-layout.json'
+            memory_path = state / 'workspace-memory.json'
+            layout_path.write_text(json.dumps(SINGLE))
+            with patch.object(memory, 'STATE', state), \
+                    patch.object(memory, 'MEMORY', memory_path), \
+                    patch.object(memory, 'LAYOUT', layout_path), \
+                    patch.object(memory, 'query', side_effect=fake_query), \
+                    patch.object(memory.time, 'sleep'):
+                self.assertEqual(memory.save(), 0)
+                self.assertEqual(json.loads(memory_path.read_text()), {'10': 'ws1'})
+                self.assertEqual(queries, [
+                    ('--spaces', memory.SPACE_PROPS),
+                    ('--windows', memory.WINDOW_PROPS),
+                    ('--displays', memory.DISPLAY_PROPS),
+                ])
+                with patch.object(memory.os, 'replace') as replace:
+                    self.assertEqual(memory.save(), 0)
+                    replace.assert_not_called()
 
 
 if __name__ == '__main__':

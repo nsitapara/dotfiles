@@ -191,5 +191,16 @@ class FocusTests(unittest.TestCase):
         focus.restore(self.space)
         self.assertEqual(self.commands,[])
 
+    def test_duplicate_verified_space_request_is_skipped(self):
+        handled = []
+        def repair(space):
+            handled.append(space['id'])
+            if len(handled) == 1:
+                focus.restore(space)
+            return True
+        with patch.object(focus, 'restore_window', side_effect=repair):
+            focus.restore(self.space)
+        self.assertEqual(handled, [self.space['id']])
+
 
 if __name__ == '__main__': unittest.main()

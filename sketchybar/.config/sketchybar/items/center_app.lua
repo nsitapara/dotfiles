@@ -80,10 +80,22 @@ center_label:subscribe("front_app_switched", function(env)
   set_app(env.INFO)
 end)
 
+local float_busy, float_pending, float_shown = false, false, false
 local function update_float()
-  sbar.exec('export PATH="$PATH:/opt/homebrew/bin"; yabai -m query --windows --window 2>/dev/null',
+  if float_busy then float_pending = true; return end
+  float_busy = true
+  sbar.exec('export PATH="$PATH:/opt/homebrew/bin"; yabai -m query --windows is-floating --window 2>/dev/null',
     function(window)
-      center_float:set({ drawing = type(window) == "table" and window["is-floating"] == true })
+      local floating = type(window) == "table" and window["is-floating"] == true
+      if floating ~= float_shown then
+        float_shown = floating
+        center_float:set({ drawing = floating })
+      end
+      float_busy = false
+      if float_pending then
+        float_pending = false
+        update_float()
+      end
     end)
 end
 -- yabai_windows_changed covers focus changes and float toggles.

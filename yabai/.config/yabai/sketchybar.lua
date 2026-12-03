@@ -303,12 +303,12 @@ update = function()
   -- Combine JSON once, and let SbarLua decode it. A failed query leaves the
   -- last complete frame visible instead of clearing the bar during a hotplug.
   local command = prefix .. [[
-    spaces=$(yabai -m query --spaces) &&
-    windows=$(yabai -m query --windows) &&
+    spaces=$(yabai -m query --spaces index,label,display,type,is-visible,has-focus,is-native-fullscreen) &&
+    windows=$(yabai -m query --windows id,pid,space,app,is-minimized,is-floating,is-hidden,split-child,role) &&
   ]]
   if refresh_topology then
     command = command .. [[
-    displays=$(yabai -m query --displays) &&
+    displays=$(yabai -m query --displays id,index,frame) &&
     bar_displays=$(sketchybar --query displays) &&
     layout=$(cat "$HOME/.local/state/dotfiles-wm/display-layout.json" 2>/dev/null || echo '[]') &&
     jq -n --argjson spaces "$spaces" --argjson windows "$windows" \
@@ -434,6 +434,9 @@ end
 observer:subscribe({ "space_change", "space_windows_change",
   "yabai_windows_changed" }, function(env)
   local event = env.EVENT or env.SENDER
+  -- Pills show workspace focus and app membership, not per-window focus.
+  -- Space/display changes already fire space_change / display_change.
+  if event == "window_focused" then return end
   if event == "space_change" then apply_space_change(env.INFO) end
   local id, pid = tonumber(env.WINDOW_ID), tonumber(env.PROCESS_ID)
   if event == "window_created" and id then removed_windows[id] = nil end

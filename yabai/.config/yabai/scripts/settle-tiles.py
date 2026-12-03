@@ -18,7 +18,22 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
 from wm_client import run
 
 
+SPACE_PROPS = 'index,display,type,is-visible'
+WINDOW_PROPS = (
+    'id,pid,space,app,frame,subrole,is-visible,is-floating,is-minimized,'
+    'is-hidden,is-native-fullscreen,has-parent-zoom,has-fullscreen-zoom,stack-index'
+)
+DISPLAY_PROPS = 'index,frame'
+QUERY_PROPS = {
+    '--spaces': SPACE_PROPS,
+    '--windows': WINDOW_PROPS,
+    '--displays': DISPLAY_PROPS,
+}
+
+
 def query(*args):
+    if args and args[0] in QUERY_PROPS and (len(args) == 1 or str(args[1]).startswith('--')):
+        args = (args[0], QUERY_PROPS[args[0]]) + args[1:]
     result = run('yabai', '-m', 'query', *args, check=False, timeout=2)
     return json.loads(result.stdout) if result.returncode == 0 else None
 
@@ -84,9 +99,10 @@ def uncovered(tiles, area, gap):
     return False
 
 
-def broken(index):
+def broken(index, space=None, displays=None, configs=None):
     """Return None, 'overlap', or 'uncovered' for a visible BSP Space."""
-    space = query('--spaces', '--space', index)
+    if space is None:
+        space = query('--spaces', '--space', index)
     if not space or space['type'] != 'bsp' or not space.get('is-visible'):
         return None
     windows = query('--windows', '--space', index)
@@ -97,11 +113,17 @@ def broken(index):
         return None
     if any(overlaps(a, b) for i, a in enumerate(tiles) for b in tiles[i + 1:]):
         return 'overlap'
-    display = query('--displays', '--display', space['display'])
+    display = displays.get(space['display']) if displays is not None else None
+    if display is None:
+        display = query('--displays', '--display', space['display'])
     if not display:
         return None
-    config = {key: float(run('yabai', '-m', 'config', '--space', index, key, timeout=2).stdout)
-              for key in ('top_padding', 'bottom_padding', 'left_padding', 'right_padding', 'window_gap')}
+    config = configs.get(index) if configs is not None else None
+    if config is None:
+        config = {key: float(run('yabai', '-m', 'config', '--space', index, key, timeout=2).stdout)
+                  for key in ('top_padding', 'bottom_padding', 'left_padding', 'right_padding', 'window_gap')}
+        if configs is not None:
+            configs[index] = config
     frame = display['frame']
     area = {'x': frame['x'] + config['left_padding'], 'y': frame['y'] + config['top_padding'],
             'w': frame['w'] - config['left_padding'] - config['right_padding'],
@@ -109,14 +131,14 @@ def broken(index):
     return 'uncovered' if uncovered(tiles, area, config['window_gap']) else None
 
 
-def settle_space(index, button_down):
-    if not broken(index) or button_down():
+def settle_space(index, button_down, space=None, displays=None, configs=None):
+    if not broken(index, space=space, displays=displays, configs=configs) or button_down():
         return
     run('yabai', '-m', 'space', index, '--padding', 'rel:0:0:0:0', timeout=2)
     time.sleep(.5)
     # ponytail: an app that refuses to grow also stays uncovered and resets
     # this Space's split ratios; exempt such apps if that ever happens.
-    if broken(index) == 'uncovered' and not button_down():
+    if broken(index, displays=displays, configs=configs) == 'uncovered' and not button_down():
         run('yabai', '-m', 'space', index, '--layout', 'bsp', timeout=2)
 
 
@@ -132,13 +154,23 @@ def settle_visible(button_down):
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError:
                 return  # The running worker sees this request.
-            while pending.exists():
-                pending.unlink(missing_ok=True)
-                time.sleep(.3)  # Let yabai's own relayout land first.
-                for space in query('--spaces') or []:
-                    if space.get('is-visible'):
-                        settle_space(space['index'], button_down)
-            fcntl.flock(lock, fcntl.LOCK_UN)
+            try:
+                while pending.exists():
+                    pending.unlink(missing_ok=True)
+                    time.sleep(.3)  # Let yabai's own relayout land first.
+                    visible_bsp = [
+                        space for space in (query('--spaces') or [])
+                        if space.get('is-visible') and space.get('type') == 'bsp'
+                    ]
+                    if not visible_bsp:
+                        continue
+                    displays = {d['index']: d for d in (query('--displays') or [])}
+                    configs = {}
+                    for space in visible_bsp:
+                        settle_space(space['index'], button_down, space=space,
+                                     displays=displays, configs=configs)
+            finally:
+                fcntl.flock(lock, fcntl.LOCK_UN)
 
 
 def settle(window_id, button_down):

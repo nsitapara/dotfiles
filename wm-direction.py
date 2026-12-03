@@ -17,7 +17,21 @@ OPPOSITE = {'north': 'south', 'south': 'north', 'west': 'east', 'east': 'west'}
 AS_FORMAT = '%{window-id} %{workspace} %{window-layout} %{window-is-fullscreen} %{monitor-id}'
 
 
+QUERY_PROPS = {
+    '--displays': 'index,frame,has-focus',
+    '--spaces': 'index,type,is-visible,is-native-fullscreen',
+    '--windows': (
+        'id,display,space,frame,split-type,split-child,stack-index,'
+        'has-ax-reference,can-move,root-window,is-floating,is-minimized,'
+        'is-hidden,is-sticky,is-native-fullscreen,has-fullscreen-zoom,'
+        'has-parent-zoom,has-focus,is-visible'
+    ),
+}
+
+
 def query(*args):
+    if args and args[0] in QUERY_PROPS and (len(args) == 1 or str(args[1]).startswith('--')):
+        args = (args[0], QUERY_PROPS[args[0]]) + args[1:]
     return json.loads(run('yabai', '-m', 'query', *args).stdout)
 
 

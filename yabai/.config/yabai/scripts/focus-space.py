@@ -15,11 +15,19 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
 from wm_client import run
 
 
+QUERY_PROPS = {
+    '--spaces': 'id,index,windows,is-native-fullscreen',
+    '--windows': 'id,space,is-visible,is-minimized,is-hidden,has-focus',
+}
+
+
 def command(*args):
     return run('yabai', '-m', *args, check=False, timeout=2)
 
 
 def query(*args):
+    if args and args[0] in QUERY_PROPS and (len(args) == 1 or str(args[1]).startswith('--')):
+        args = (args[0], QUERY_PROPS[args[0]]) + args[1:]
     result = command('query', *args)
     return json.loads(result.stdout) if result.returncode == 0 else None
 
@@ -49,6 +57,7 @@ def restore(space):
             except BlockingIOError:
                 return  # The worker will pick up this request after its current repair.
         failure = None
+        verified_id = None
         while True:
             with locked(request):
                 request.seek(0)
@@ -63,10 +72,14 @@ def restore(space):
                 request.seek(0)
                 request.truncate()
                 request.flush()
+            target = json.loads(pending)
+            if verified_id is not None and target.get('id') == verified_id:
+                continue
             try:
-                restore_window(json.loads(pending))
+                verified_id = target.get('id') if restore_window(target) else None
                 failure = None
             except (RuntimeError, ValueError, KeyError, OSError) as error:
+                verified_id = None
                 failure = error  # Drain newer requests even if an older repair failed.
 
 
@@ -81,38 +94,39 @@ def locked(file):
 
 def restore_window(space):
     if not space or space.get('is-native-fullscreen'):
-        return
+        return True
     # Space/display events can arrive before macOS finishes activating the Space.
     for attempt in range(9):
         if attempt:
             time.sleep(0.08)
         current = query('--spaces', '--space')
         if not current or current['id'] != space['id']:
-            return  # The user already switched somewhere else.
+            return False  # The user already switched somewhere else (or gesture not landed).
         focused = query('--windows', '--window')
         if visible(focused, current) and focused.get('has-focus'):
-            return
+            return True
         if attempt == 0:
             continue  # Fast path checks focus; repair still waits for activation.
         windows = query('--windows', '--space', current['index'])
         if windows is None:
-            return
+            return False
         candidates = [w for w in windows if visible(w, current)]
         if not candidates:
             if (not windows and not current.get('windows')) or (windows and all(
                     w.get('is-hidden') or w.get('is-minimized') for w in windows)):
-                return  # Activation grace elapsed; nothing here can receive focus.
+                return True  # Activation grace elapsed; nothing here can receive focus.
             continue  # A non-hidden window may still be activating.
         # The native Space's window order prefers its frontmost eligible window.
         rank = {id: i for i, id in enumerate(current.get('windows', []))}
         target = min(candidates, key=lambda w: rank.get(w['id'], len(rank)))
         latest = query('--spaces', '--space')
         if not latest or latest['id'] != space['id']:
-            return
+            return False
         focused = query('--windows', '--window')
         if visible(focused, latest) and focused.get('has-focus'):
-            return
+            return True
         command('window', '--focus', target['id'])
+    return False
 
 
 def switch(selector):
