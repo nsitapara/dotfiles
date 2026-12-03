@@ -33,8 +33,10 @@ python3 scripts/use-yabai-fork.py activate    # point the yabai command at the a
 python3 scripts/use-yabai-fork.py rollback    # restore the saved link
 ```
 
-The rollback target is `~/Applications/Yabai macOS 27.app`, the earlier patched 7.1.25 build.
-Keep that app and its permission until the fork has run for a while.
+Rollback restores the link saved in the backup file. On 2026-12-02 the older builds
+(`Yabai macOS 27.app` and the previous fork build) were moved to the Trash at Nish's request,
+so there is no rollback target until a build is kept as `Yabai Fork previous.app` again.
+To go back, set `revision` to an earlier fork commit and rebuild.
 
 ## Updating
 
