@@ -6,7 +6,7 @@ export SDKROOT="${SDKROOT:-$(xcrun --sdk macosx --show-sdk-path)}"
 
 repo_dir=$(cd "$(dirname "$0")/.." && pwd)
 repository=https://github.com/nsitapara/yabai.git
-revision=4cdb3c02f9ee62cdd91b6991d4f5c27a65141eff
+revision=6fa69e3ce3db6b82a87fa4f3cf02ab12283cc083
 build_dir=$(mktemp -d "${TMPDIR:-/tmp}/yabai-fork.XXXXXX")
 trap 'rm -rf "$build_dir"' EXIT
 output=${1:-"$HOME/Applications/Yabai Fork.app"}
