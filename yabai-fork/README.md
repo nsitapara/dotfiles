@@ -1,8 +1,8 @@
 # yabai fork build (macOS 27)
 
 This Mac runs yabai from our fork, [nsitapara/yabai](https://github.com/nsitapara/yabai)
-(`master`, which equals `macos27-combined`). The fork is Christian-SC26/yabai plus our
-fixes: SIP-on space switching that never drops a press, hide-on-close and reopened
+(`master`, which equals `macos27-combined`). The fork is Christian-SC26/yabai v7.1.40,
+upstream asmvik/yabai master up to 477e859 (2026-11-24), plus our fixes: SIP-on space switching that never drops a press, hide-on-close and reopened
 windows, a click during a retile, busy apps' windows, wake-time display hardening,
 and Mission Control focus restore. See `FORK.md` in the fork for each commit, how to
 build it and the live checklist. The patches that used to live here are now commits
@@ -38,10 +38,18 @@ Keep that app and its permission until the fork has run for a while.
 
 ## Updating
 
-Merge a new Christian-SC26 release into `macos27-combined` in `~/Documents/GitHub/yabai`,
-run `tests/local/run.sh` and `make -C tests build` there (never run the fork's test binary
-on this Mac: it posts real gestures and clicks), push, fast-forward `master`, then bump
+Merge a new Christian-SC26 release (`christian/master`) or upstream (`upstream/master`)
+into `macos27-combined` in `~/Documents/worktrees/yabai/macos27-combined`. For upstream, read
+"Upstream changes this fork adapts" in the fork's `FORK.md` first. Then run
+`tests/local/run.sh` and `make -C tests build` there (never run the fork's test binary on
+this Mac: it posts real gestures and clicks), push, fast-forward `master`, then bump
 `revision` in `scripts/build-yabai-fork.sh` and rebuild to a new path.
+
+The app keeps one bundle id, so macOS holds one permission for it and a rebuild replaces
+it. To swap builds without leaving the service on a missing binary: copy the running app
+to `Yabai Fork previous.app`, point `/opt/homebrew/bin/yabai` at the copy, move the old
+`Yabai Fork.app` away, build, approve the new app, then run `use-yabai-fork.py activate`.
+Expect a rollback to the previous build to need its permission added again.
 
 ## Known behaviour
 
