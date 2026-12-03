@@ -57,7 +57,6 @@ let signalSources = [SIGTERM, SIGINT, SIGHUP].map { number -> DispatchSourceSign
 // Covers are kept as bar-sized JPEGs; start without the ones an earlier run left.
 let coverDirectory = NSTemporaryDirectory() + "sketchybar-media-artwork"
 try? FileManager.default.removeItem(atPath: coverDirectory)
-try? FileManager.default.createDirectory(atPath: coverDirectory, withIntermediateDirectories: true)
 var coverPath = ""
 
 /// Writes the cover and points `coverPath` at it. A cover that can't be
@@ -66,6 +65,8 @@ func saveCover(_ base64: String) {
     let path = coverDirectory + "/" + artworkName(base64)
     if path == coverPath { return }
     guard let image = Data(base64Encoded: base64, options: .ignoreUnknownCharacters) else { return }
+    // Made here, not once at start: macOS clears idle temporary folders.
+    try? FileManager.default.createDirectory(atPath: coverDirectory, withIntermediateDirectories: true)
     let original = path + ".original"
     guard FileManager.default.createFile(atPath: original, contents: image) else { return }
     defer { try? FileManager.default.removeItem(atPath: original) }
