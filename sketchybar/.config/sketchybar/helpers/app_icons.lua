@@ -260,6 +260,8 @@ return {
 	["Slack"] = ":slack:",
 	["Spark Desktop"] = ":spark:",
 	["Spotify"] = ":spotify:",
+	["Psst"] = ":spotify:",
+	["psst-gui"] = ":spotify:",
 	["Spotlight"] = ":spotlight:",
 	["Sublime Text"] = ":sublime_text:",
 	["superProductivity"] = ":superproductivity:",

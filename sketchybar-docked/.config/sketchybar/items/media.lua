@@ -2,7 +2,18 @@ local icons = require("icons")
 local colors = require("colors")
 
 local whitelist = { ["Spotify"] = true,
+                    ["Psst"] = true,
+                    ["psst-gui"] = true,
                     ["Music"] = true    };
+
+-- Event-driven Now Playing bridge for macOS 15.4+ where SketchyBar's native
+-- `media_change` event no longer receives MediaRemote updates.
+sbar.add("event", "media_control_change")
+sbar.exec('exec /usr/bin/python3 "$CONFIG_DIR/helpers/media_stream.py"')
+
+local media_cmd = 'if command -v media-control >/dev/null 2>&1; then media-control %s; '
+  .. 'elif [ -x /opt/homebrew/bin/media-control ]; then /opt/homebrew/bin/media-control %s; '
+  .. 'else nowplaying-cli %s; fi'
 
 local media_cover = sbar.add("item", {
   position = "right",
@@ -57,19 +68,19 @@ sbar.add("item", {
   position = "popup." .. media_cover.name,
   icon = { string = icons.media.back },
   label = { drawing = false },
-  click_script = "nowplaying-cli previous",
+  click_script = string.format(media_cmd, "previous-track", "previous-track", "previous"),
 })
 sbar.add("item", {
   position = "popup." .. media_cover.name,
   icon = { string = icons.media.play_pause },
   label = { drawing = false },
-  click_script = "nowplaying-cli togglePlayPause",
+  click_script = string.format(media_cmd, "toggle-play-pause", "toggle-play-pause", "togglePlayPause"),
 })
 sbar.add("item", {
   position = "popup." .. media_cover.name,
   icon = { string = icons.media.forward },
   label = { drawing = false },
-  click_script = "nowplaying-cli next",
+  click_script = string.format(media_cmd, "next-track", "next-track", "next"),
 })
 
 local interrupt = 0
@@ -83,20 +94,39 @@ local function animate_detail(detail)
   end)
 end
 
+local function apply_media(drawing, artist, title, artwork, scale)
+  media_artist:set({ drawing = drawing, label = artist })
+  media_title:set({ drawing = drawing, label = title })
+  local cover_update = { drawing = drawing }
+  if artwork and artwork ~= "" then
+    cover_update.background = {
+      image = {
+        string = artwork,
+        scale = scale or 0.5,
+      },
+      color = colors.transparent,
+    }
+  end
+  media_cover:set(cover_update)
+
+  if drawing then
+    animate_detail(true)
+    interrupt = interrupt + 1
+    sbar.delay(5, animate_detail)
+  else
+    media_cover:set({ popup = { drawing = false } })
+  end
+end
+
+media_cover:subscribe("media_control_change", function(env)
+  local drawing = (env.PLAYING == "true")
+  apply_media(drawing, env.ARTIST or "", env.TITLE or "", env.ARTWORK, 0.5)
+end)
+
 media_cover:subscribe("media_change", function(env)
   if whitelist[env.INFO.app] then
     local drawing = (env.INFO.state == "playing")
-    media_artist:set({ drawing = drawing, label = env.INFO.artist, })
-    media_title:set({ drawing = drawing, label = env.INFO.title, })
-    media_cover:set({ drawing = drawing })
-
-    if drawing then
-      animate_detail(true)
-      interrupt = interrupt + 1
-      sbar.delay(5, animate_detail)
-    else
-      media_cover:set({ popup = { drawing = false } })
-    end
+    apply_media(drawing, env.INFO.artist, env.INFO.title, "media.artwork", 0.85)
   end
 end)
 
