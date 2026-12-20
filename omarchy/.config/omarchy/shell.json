@@ -53,7 +53,9 @@
       "left": [
         {
           "id": "tornikegomareli.spaces",
-          "showApps": "all"
+          "showApps": "all",
+          "perMonitor": true,
+          "persistentWorkspaces": 0
         }
       ],
       "right": [
