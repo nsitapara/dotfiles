@@ -51,6 +51,8 @@ stop_manager() {
     local manager=$1
     if loaded "$SKHD_JOB"; then launchctl remove "$SKHD_JOB"; fi
     wait_stopped skhd
+    # yabai has no use for the AeroSpace poller; never leave it running.
+    if loaded "$POLL_JOB"; then launchctl remove "$POLL_JOB"; fi
     case "$manager" in
         yabai)
             if loaded "$YABAI_JOB"; then launchctl remove "$YABAI_JOB"; fi
@@ -90,14 +92,17 @@ start_manager() {
             done
             $ready || die "AeroSpace did not become ready."
             aerospace enable on
-            # after-startup-command starts it too, but not after a rolled-back
-            # switch has quit AeroSpace once. The poller keeps a single instance.
-            if [ -x "$ROOT/aerospace-poll.sh" ]; then
-                nohup "$ROOT/aerospace-poll.sh" >/dev/null 2>&1 &
-            fi
+            start_poller
             return ;;
     esac
     start_shortcuts "$skhd_config"
+}
+start_poller() {
+    # launchd restarts it if it dies, as for yabai and skhd: without it new
+    # windows stop taking their bsp spot and the bar badges go stale.
+    if loaded "$POLL_JOB"; then launchctl remove "$POLL_JOB"; fi
+    launchctl submit -l "$POLL_JOB" -o /dev/null -e "$STATE/aerospace-poll.err.log" -- \
+        /usr/bin/env "PATH=$PATH" "HOME=$HOME" "USER=$USER" "$ROOT/aerospace-poll.sh"
 }
 start_shortcuts() {
     local skhd_config=$1 offset
@@ -132,6 +137,7 @@ switch_manager() {
             yabai) probe_yabai ;;
             aerospace) probe_command aerospace list-monitors ;;
         esac
+        if [ "$target_manager" = aerospace ] && ! loaded "$POLL_JOB"; then start_poller; fi
         if [ "$target_manager" != aerospace ] && ! running skhd; then
             if loaded "$SKHD_JOB"; then launchctl remove "$SKHD_JOB"; fi
             start_shortcuts "$HOME/.config/skhd/skhdrc"

@@ -6,6 +6,7 @@ export PATH="$PATH:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin"
 STATE="${DOTFILES_WM_STATE_DIR:-$HOME/.local/state/dotfiles-wm}"
 YABAI_JOB=local.dotfiles.yabai
 SKHD_JOB=local.dotfiles.skhd
+POLL_JOB=local.dotfiles.aerospace-poll
 
 die() { echo "$*" >&2; exit 1; }
 loaded() { launchctl list "$1" >/dev/null 2>&1; }
@@ -192,6 +193,7 @@ case "$1" in
         echo "If skhd ignores keys, check whether your terminal has Secure Keyboard Entry enabled."
         if loaded "$YABAI_JOB"; then echo "yabai owned job: loaded"; fi
         if loaded "$SKHD_JOB"; then echo "skhd owned job: loaded"; fi
+        if loaded "$POLL_JOB"; then echo "AeroSpace poller job: loaded"; fi
         if running yabai; then yabai -m query --spaces; fi ;;
     prepare)
         save_pref com.apple.spaces spans-displays

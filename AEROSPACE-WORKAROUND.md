@@ -10,7 +10,7 @@ Any read-only `aerospace` CLI call forces a refresh + re-layout, so we nudge it:
 | Piece | What it does |
 |---|---|
 | `aerospace-retile.sh` | On focus change: 3 quick refreshes over 0.5s (instant creation re-tile). Kill-restart, single instance. |
-| `aerospace-poll.sh` | Background: refresh every 0.5s (covers same-app closes, which never emit an event). Skips while Nuvio is frontmost so video doesn't stutter. Started by `after-startup-command` and by `wm.sh`. It also runs `aerospace-place.py changed` when windows or apps change; see YABAI.md, "AeroSpace behaviour that matches yabai". |
+| `aerospace-poll.sh` | Background: refresh every 0.5s (covers same-app closes, which never emit an event). Skips while Nuvio is frontmost so video doesn't stutter. Runs as the launchd job `local.dotfiles.aerospace-poll`: `wm.sh` submits it when AeroSpace starts, launchd restarts it if it dies, and switching to yabai removes it. It also runs `aerospace-place.py changed` when windows or apps change; see YABAI.md, "AeroSpace behaviour that matches yabai". |
 
 ## When the upstream fix ships (check release notes for #1615 / #2180)
 

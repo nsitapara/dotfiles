@@ -4,8 +4,9 @@
 # aerospace-retile.sh (event-driven, instant when AeroSpace's events fire) —
 # this covers the cases where AeroSpace's own async event pipeline is the thing
 # that's delayed, which no event hook can beat.
-# Workaround for https://github.com/nikitabobko/AeroSpace/issues/1615 — remove
-# once the upstream reactive-refresh fix ships.
+# Started by wm.sh as the launchd job local.dotfiles.aerospace-poll. Keep it
+# even after https://github.com/nikitabobko/AeroSpace/issues/1615 is fixed: its
+# window watch also drives bsp priming, unminimize and the bar badges.
 #
 # Skips polling while a video app is frontmost: each refresh makes the focused
 # app answer AX queries, which stutters playback. lsappinfo asks launchservicesd
@@ -19,8 +20,9 @@ trap 'rm -f "$LOCK"' EXIT
 
 while true; do
     sleep 0.5
-    # Stop when AeroSpace quits so we don't poll a dead server forever
-    pgrep -xq AeroSpace || exit 0
+    # wm.sh runs this as a launchd job and removes it when AeroSpace stops.
+    # While AeroSpace restarts, wait rather than exit into launchd's respawn throttle.
+    if ! pgrep -xq AeroSpace; then sleep 2; continue; fi
     front=$(lsappinfo info -only bundleid "$(lsappinfo front)" 2>/dev/null)
     case "$front" in *"$SKIP_FRONTMOST"*) continue ;; esac
     # The same refresh notices a window opening, closing, moving or changing
