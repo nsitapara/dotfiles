@@ -39,14 +39,25 @@ function run() {
     if (!rows.length) return;
     const selected = rows[0], id = selected['window-id'], pid = selected['app-pid'];
     if (selected['window-is-fullscreen']) throw Error('Leave fullscreen before toggling floating');
-    const proc = Application('System Events').processes.whose({unixId: pid})[0];
-    const win = proc.attributes.byName('AXFocusedWindow').value();
-    const pos = win.position(), size = win.size();
+    // The frame comes from WindowServer by AeroSpace's window id. The app's
+    // AXFocusedWindow is empty while the window floats, which broke unfloating.
     const cg = ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo($.kCGWindowListOptionIncludingWindow, id)))[0];
-    if (!cg || cg.kCGWindowOwnerPID !== pid ||
-        Math.abs(cg.kCGWindowBounds.X - pos[0]) > 2 || Math.abs(cg.kCGWindowBounds.Y - pos[1]) > 2 ||
-        Math.abs(cg.kCGWindowBounds.Width - size[0]) > 2 || Math.abs(cg.kCGWindowBounds.Height - size[1]) > 2) {
-        throw Error('Window focus changed; retry the float shortcut');
+    if (!cg || cg.kCGWindowOwnerPID !== pid) throw Error('Window is gone; retry the float shortcut');
+    const bounds = cg.kCGWindowBounds;
+    const pos = [bounds.X, bounds.Y], size = [bounds.Width, bounds.Height];
+    // Only floating needs the Accessibility window, to place it: the app's window
+    // with the same frame, so a focus change in between cannot move another one.
+    function accessibilityWindow() {
+        const proc = Application('System Events').processes.whose({unixId: pid})[0];
+        const same = w => {
+            try {
+                const p = w.position(), s = w.size();
+                return [p[0] - pos[0], p[1] - pos[1], s[0] - size[0], s[1] - size[1]].every(d => Math.abs(d) <= 2);
+            } catch (_) { return false; }
+        };
+        const win = proc.windows().find(same);
+        if (!win) throw Error('Window focus changed; retry the float shortcut');
+        return win;
     }
     const primaryH = $.NSScreen.screens.js[0].frame.size.height;
     const cx = pos[0] + size[0]/2, cy = primaryH - pos[1] - size[1]/2;
@@ -73,13 +84,15 @@ function run() {
     if (selected['window-layout'] === 'floating') {
         cache[key] = {frame: {x:pos[0], y:pos[1], w:size[0], h:size[1]}, area:area, at:Date.now()/1000};
         Object.keys(cache).sort((a,b) => (cache[a].at || 0) - (cache[b].at || 0)).slice(0, -200).forEach(k => delete cache[k]);
-        $.NSFileManager.defaultManager.createDirectoryAtPathWithIntermediateDirectoriesAttributesError(directory, true, null, null);
+        // $() is nil. A JavaScript null arrives as NSNull, which crashed every unfloat.
+        $.NSFileManager.defaultManager.createDirectoryAtPathWithIntermediateDirectoriesAttributesError(directory, true, $(), $());
         if (!$(JSON.stringify(cache)).writeToFileAtomicallyEncodingError(path, true, $.NSUTF8StringEncoding, null)) {
             throw Error('Could not save floating window position');
         }
         command(['layout', '--window-id', String(id), 'tiling']);
     } else {
         const frame = restoreFrame(cache[key], area, 0.8);
+        const win = accessibilityWindow();
         command(['layout', '--window-id', String(id), 'floating']);
         win.position = [frame.x, frame.y];
         win.size = [frame.w, frame.h];
