@@ -25,7 +25,7 @@ while true; do
     case "$front" in *"$SKIP_FRONTMOST"*) continue ;; esac
     # The same refresh tells the bar when a window opened, closed or changed
     # workspace: AeroSpace has no event for that, so the pill icons went stale.
-    windows=$(/opt/homebrew/bin/aerospace list-windows --all --format '%{window-id}|%{workspace}|%{app-name}' 2>/dev/null)
+    windows=$(/opt/homebrew/bin/aerospace list-windows --all --format '%{window-id}|%{workspace}|%{app-name}|%{window-layout}' 2>/dev/null)
     if [ "$windows" != "${last_windows-}" ]; then
         [ -z "${last_windows+set}" ] || sketchybar --trigger aerospace_windows_change >/dev/null 2>&1
         last_windows=$windows
