@@ -34,8 +34,8 @@ local center_label = sbar.add("item", "center_app.label", {
   updates = true,
 })
 
--- Yabai floating-window chip after the name; hidden for tiled windows and
--- for other window managers, whose query fails.
+-- Floating-window chip after the name, from yabai or AeroSpace; hidden for
+-- tiled windows and when neither answers.
 local center_float = sbar.add("item", "center_app.float", {
   position = "center",
   display = "active",
@@ -84,9 +84,12 @@ local float_busy, float_pending, float_shown = false, false, false
 local function update_float()
   if float_busy then float_pending = true; return end
   float_busy = true
-  sbar.exec('export PATH="$PATH:/opt/homebrew/bin"; yabai -m query --windows is-floating --window 2>/dev/null',
+  sbar.exec('export PATH="$PATH:/opt/homebrew/bin"; if pgrep -xq yabai; then '
+    .. 'yabai -m query --windows is-floating --window 2>/dev/null; '
+    .. 'else aerospace list-windows --focused --format "%{window-layout}" 2>/dev/null; fi',
     function(window)
-      local floating = type(window) == "table" and window["is-floating"] == true
+      local floating = (type(window) == "table" and window["is-floating"] == true)
+        or (type(window) == "string" and window:match("^%s*floating") ~= nil)
       if floating ~= float_shown then
         float_shown = floating
         center_float:set({ drawing = floating })
@@ -98,8 +101,9 @@ local function update_float()
       end
     end)
 end
--- yabai_windows_changed covers focus changes and float toggles.
-center_float:subscribe({ "front_app_switched", "yabai_windows_changed" }, update_float)
+-- The *_windows_change(d) events cover focus changes and float toggles.
+center_float:subscribe({ "front_app_switched", "yabai_windows_changed", "aerospace_windows_change",
+  "aerospace_workspace_change" }, update_float)
 update_float()
 
 -- Seed the current front app on load (the event only fires on change)

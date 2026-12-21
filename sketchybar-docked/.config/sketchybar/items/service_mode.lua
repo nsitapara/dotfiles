@@ -18,6 +18,13 @@ return function(manager)
     },
     padding_left = 4, padding_right = 8,
   })
+  -- Other modes (resize, workspace, merge) get a plain name, as the yabai bar
+  -- draws for its modes; yabai's own label lives in yabai/sketchybar.lua.
+  local mode_label = not yabai_active and sbar.add("item", "wm.mode", {
+    position = "left", ignore_association = true, drawing = false,
+    icon = { drawing = false },
+    label = { string = "", color = colors.mauve },
+  })
   sbar.add("event", "wm_help_toggle")
   local help_visible, help_built, current_mode = false, false, nil
   local function build_help()
@@ -28,7 +35,7 @@ return function(manager)
       {"?  /  Shift + /", "Show or hide this help"},
       {"Esc / Space / F15", "Close help and return to normal mode"},
       {"F", "Toggle floating; return to normal mode"},
-      {"R", yabai_active and "Restore tiled layout and balance sizes" or "Flatten layout; return to normal mode"},
+      {"R", "Restore tiled layout and balance sizes"},
       {"Up / Down", "Volume up / down"},
       {"Shift + Down", "Mute volume"},
     }
@@ -92,6 +99,10 @@ return function(manager)
     current_mode = value
     if value ~= "service" then set_help(false) end
     indicator:set({ drawing = value == "service" })
+    if mode_label then
+      local named = value ~= "" and value ~= "main" and value ~= "service"
+      mode_label:set({ drawing = named, label = { string = named and value or "" } })
+    end
   end
   local function refresh(after)
     generation = generation + 1
