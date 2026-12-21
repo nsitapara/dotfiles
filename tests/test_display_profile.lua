@@ -64,13 +64,16 @@ for _, profile in ipairs({"sketchybar", "sketchybar-docked"}) do
   events["display.profile.laptop:mouse.clicked"]()
   assert(commands[#commands]:find('wm.sh" profile laptop', 1, true), commands[#commands])
   assert(menu.props.popup.drawing == false, "choosing a row closes the menu")
-  assert(items["display.profile.manager_heading"].props.label.string == "Yabai")
+  assert(items["display.profile.manager_heading"].props.label.string == "Window manager")
   for _, manager in ipairs({"yabai", "aerospace"}) do
     assert(items["display.profile.manager." .. manager] == nil, "no manager switch rows")
   end
   events["display.profile.restart:mouse.clicked"]()
   assert(commands[#commands]:find('kickstart -k "gui/$(id -u)/local.dotfiles.yabai"', 1, true), commands[#commands])
-  assert(commands[#commands]:find('wm.sh" use yabai --temporary', 1, true), "restart starts yabai after a quit")
+  assert(commands[#commands]:find('pgrep -x AeroSpace', 1, true), "restart restarts AeroSpace when it runs")
+  assert(commands[#commands]:find('wm.sh" quit && "$HOME/dotfiles/wm.sh" use aerospace --temporary', 1, true), commands[#commands])
+  assert(not commands[#commands]:find('use yabai', 1, true), "restart never switches a running AeroSpace to yabai")
+  assert(commands[#commands]:find('default status', 1, true), "after a quit, restart starts the saved login manager")
   assert(menu.props.popup.drawing == false, "restart closes the menu")
   events["display.profile.quit:mouse.clicked"]()
   assert(commands[#commands]:find('wm.sh" quit', 1, true))
