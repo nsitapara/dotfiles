@@ -575,14 +575,6 @@ def restore_order(selected, windows, others, order):
 
 
 def aerospace(direction, id=None):
-    """Give the selected window that whole side, the rest stacked opposite.
-
-    yabai's bsp tree made a swap with the neighbour do this: the bottom-right
-    window of [A | B/C] swapped left into A's half. AeroSpace's flat columns
-    would only trade two columns, so promote every time. Pressing the other
-    direction flips it to the other side; a window that already holds the
-    side moves on to the next monitor.
-    """
     rows = json.loads(run('aerospace', 'list-windows', '--all' if id else '--focused', '--json',
                           '--format', AS_FORMAT).stdout)
     if id:
@@ -593,17 +585,22 @@ def aerospace(direction, id=None):
     id = id or selected['window-id']
     if not aerospace_tiled(selected):
         return
+    result = run('aerospace', 'swap', '--window-id', id, direction, check=False)
+    if result.returncode == 0:
+        return
+    # A real command failure is not evidence that we reached an edge.
+    if result.stderr.strip():
+        raise RuntimeError(result.stderr.strip())
     workspace = selected['workspace']
     rows = json.loads(run('aerospace', 'list-windows', '--workspace', workspace,
                           '--json', '--format', AS_FORMAT).stdout)
     geometry = desktop_geometry()
     frames = {w['id']: w['frame'] for w in geometry['windows']}
     windows = [dict(id=w['window-id'], frame=frames[w['window-id']])
-               for w in rows if aerospace_tiled(w) and w['window-id'] in frames]
-    me = next((w for w in windows if w['id'] == id), None)
-    if me is None:
+               for w in rows if aerospace_tiled(w)]
+    if not windows or id not in {w['id'] for w in windows}:
         return
-    if neighbor(me, windows, direction, allow_overlap=True) is None and spans_side(me, windows, direction):
+    if spans_side(dict(frame=frames[id]), windows, direction):
         cross_aerospace(selected, direction, geometry)
         return
     run('aerospace', 'flatten-workspace-tree', '--workspace', workspace)

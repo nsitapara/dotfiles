@@ -510,32 +510,26 @@ class DirectionTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError,'Windows changed'):
                 wm.settled_windows(1,{1,2,3})
 
-    def test_aerospace_promotes_the_selected_window_to_that_side(self):
-        # Fixture: 1 holds the left half, 2 and 3 are stacked on the right.
-        cases = [
-            (3, 'left', 'v_tiles'),   # beside a window: takes the left half from 1
-            (3, 'right', 'v_tiles'),  # at the edge but only part of it: takes the whole right
-            (1, 'right', 'v_tiles'),  # flips the side window over
-            (2, 'down', 'h_tiles'),
-        ]
-        for selected, direction, root in cases:
-            with self.subTest(selected=selected, direction=direction):
-                row = {'window-id':selected,'workspace':'1','window-layout':'v_tiles','window-is-fullscreen':False,'monitor-id':1}
-                calls = []
-                def run(*args,**kwargs):
-                    calls.append(args)
-                    if args[1] == 'list-windows':
-                        rows = [dict(row, **{'window-id':w['id']}) for w in self.windows] if '--workspace' in args else [row]
-                        return SimpleNamespace(stdout=json.dumps(rows))
-                    return SimpleNamespace(returncode=0,stdout='',stderr='')
-                with patch.object(wm,'run',side_effect=run), patch.object(wm,'desktop_geometry',return_value={'windows':self.windows}):
-                    wm.aerospace(direction)
-                changes = [c[1:] for c in calls if c[1] != 'list-windows']
-                self.assertEqual(changes[:2], [('flatten-workspace-tree','--workspace','1'),
-                                               ('layout','--workspace','1','--root',root)])
-                self.assertEqual(changes[2][:3], ('move','--window-id',selected))
-                self.assertEqual(changes[2][-1], direction)
-                self.assertFalse(any(c[0] == 'swap' for c in changes))
+    def test_aerospace_swap_and_edge_promotion(self):
+        row = {'window-id':3,'workspace':'1','window-layout':'v_tiles','window-is-fullscreen':False,'monitor-id':1}
+        for swap_success in [True,False]:
+            calls = []
+            def run(*args,**kwargs):
+                calls.append(args)
+                if args[1] == 'list-windows':
+                    rows = [dict(row, **{'window-id':w['id']}) for w in self.windows] if '--workspace' in args else [row]
+                    return SimpleNamespace(stdout=json.dumps(rows))
+                if args[1] == 'swap': return SimpleNamespace(returncode=0 if swap_success else 1,stderr='')
+                return SimpleNamespace(returncode=0,stdout='',stderr='')
+            with patch.object(wm,'run',side_effect=run), patch.object(wm,'desktop_geometry',return_value={'windows':self.windows}): wm.aerospace('right')
+            self.assertIn(('aerospace','swap','--window-id',3,'right'),calls)
+            if swap_success:
+                self.assertEqual(len(calls),2)
+            else:
+                self.assertIn(('aerospace','layout','--workspace','1','--root','v_tiles'),calls)
+                self.assertIn('--boundaries',calls[-1])
+                self.assertIn('workspace',calls[-1])
+                self.assertNotIn('--swap-focus',str(calls))
 
     def test_aerospace_full_side_crosses_or_stops_without_rebuilding(self):
         row = {'window-id':1,'workspace':'1','window-layout':'h_tiles','window-is-fullscreen':False,'monitor-id':2}
@@ -559,19 +553,11 @@ class DirectionTests(unittest.TestCase):
             self.assertEqual(moves, [('aerospace','move-node-to-monitor','--window-id',1,'--focus-follows-window','left')] if crosses else [])
             self.assertFalse(any(c[1] == 'flatten-workspace-tree' for c in calls))
 
-    def test_aerospace_command_failure_stops_the_rebuild(self):
-        row = {'window-id':3,'workspace':'1','window-layout':'v_tiles','window-is-fullscreen':False,'monitor-id':1}
-        calls = []
-        def run(*args,**kwargs):
-            calls.append(args)
-            if args[1] == 'list-windows':
-                rows = [dict(row, **{'window-id':w['id']}) for w in self.windows] if '--workspace' in args else [row]
-                return SimpleNamespace(stdout=json.dumps(rows))
-            if args[1] == 'flatten-workspace-tree': raise RuntimeError('Server disconnected')
-            return SimpleNamespace(returncode=0,stdout='',stderr='')
-        with patch.object(wm,'run',side_effect=run), patch.object(wm,'desktop_geometry',return_value={'windows':self.windows}):
-            with self.assertRaisesRegex(RuntimeError,'disconnected'): wm.aerospace('left')
-        self.assertFalse(any(c[1] in ('layout','move') for c in calls))
+    def test_aerospace_command_failure_does_not_rebuild_layout(self):
+        row = {'window-id':3,'workspace':'1','window-layout':'h_tiles','window-is-fullscreen':False}
+        with patch.object(wm,'run',side_effect=[SimpleNamespace(stdout=json.dumps([row])),SimpleNamespace(returncode=1,stderr='Server disconnected')]) as command:
+            with self.assertRaisesRegex(RuntimeError,'disconnected'): wm.aerospace('right')
+        self.assertEqual(command.call_count,2)
 
 
 if __name__ == '__main__': unittest.main()
