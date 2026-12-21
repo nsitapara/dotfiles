@@ -56,7 +56,7 @@ return function(manager)
       {"Cmd + Ctrl + Shift + F", "Toggle floating"},
       {"Cmd + 0 / Cmd + Ctrl + 0", "Balance window sizes"},
       {"Cmd + J", "Change split orientation"},
-      {"Cmd + comma", yabai_active and "Toggle tiled / stacked layout" or "Toggle tiles / accordion layout"},
+      {"Cmd + comma", yabai_active and "Toggle tiled / stacked layout" or "Stack the group (accordion); Cmd + J returns to tiles"},
       {"Cmd + = / minus", "Increase / decrease width"},
       {"Cmd + Shift + = / minus", "Increase / decrease height"},
       {"Cmd + Ctrl + = / minus", "Step column width: 50%, 65%, 75%"},

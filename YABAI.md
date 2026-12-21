@@ -1,8 +1,17 @@
-# Yabai as the default window manager
+# Window managers: AeroSpace (default) and yabai
 
-Yabai is the current default. It manages windows; skhd handles shortcuts.
-Raycast continues to launch apps. AeroSpace is installed and configured as a
-fallback, with its own automatic startup disabled in both display profiles.
+AeroSpace has been the login default since December 21, 2026. macOS 27.3 stopped
+honouring yabai's requests to move a window to another Space unless the
+scripting addition runs inside the Dock, which needs SIP partly disabled.
+`yabai -m window --space` still exits 0 but leaves the window where it is
+(asmvik/yabai#2853). Moving windows between workspaces is central to this
+setup, and AeroSpace's virtual workspaces avoid the problem, so AeroSpace
+manages windows and handles shortcuts. Raycast continues to launch apps.
+
+yabai and skhd stay installed and configured, and `./wm.sh default yabai`
+switches back; only moving windows between Spaces is broken there.
+[AeroSpace behaviour that matches yabai](#aerospace-behaviour-that-matches-yabai)
+lists what was added so both managers behave the same.
 
 ## yabai fork build (macOS 27)
 
@@ -20,8 +29,8 @@ distinguish the local build.
 From this checkout, use:
 
 ```sh
-./wm.sh default yabai       # Use Yabai now and after login/restart
-./wm.sh default aerospace   # Switch back if Yabai's behavior or performance is poor
+./wm.sh default aerospace   # Use AeroSpace now and after login/restart (current choice)
+./wm.sh default yabai       # Use yabai instead; moving windows between Spaces is broken on 27.3
 ./wm.sh default status      # Show the saved login choice
 ```
 
@@ -210,10 +219,42 @@ AeroSpace keeps its own app assignments.
 This changes the login default, stops the yabai/skhd jobs, verifies they have
 exited, opens AeroSpace, reloads its SketchyBar items, and resumes the display
 profile switcher.
-The AeroSpace configuration is preserved. Extra native desktops remain, and
-the previous window positions and AeroSpace workspace assignments are not
-restored from a snapshot. Use Mission Control to gather windows into your usual
-desktop on each display and remove unneeded empty desktops yourself.
+The AeroSpace configuration is preserved. AeroSpace keeps all its workspaces
+on one macOS desktop per display, and a window left on any other desktop is
+listed in a workspace but never drawn. So before AeroSpace starts,
+`scripts/wm/collapse-desktops.sh` removes the extra desktops yabai created
+through Mission Control, which moves their windows onto each display's first
+desktop. It opens Mission Control only when a display has more than one desktop,
+and if it fails the switch goes on with a warning. Previous window positions and
+AeroSpace workspace assignments are not restored from a snapshot.
+
+## AeroSpace behaviour that matches yabai
+
+These pieces make AeroSpace behave like the yabai setup. AeroSpace has no
+binary space partitioning and no events for several of these cases.
+`aerospace-place.py`'s docstring has the details.
+
+| yabai behaviour | AeroSpace implementation |
+|---|---|
+| bsp: each new window takes half of the focused one, alternating directions | The catch-all `on-window-detected` callback joins the new window with its neighbour before it is drawn (left when side by side, up when stacked). Rules cannot count windows, so `aerospace-place.py prime` gives empty and one-window workspaces the opposite root orientation and the second window's join flips it. |
+| Cmd+Shift+1-9 (and workspace mode Shift+arrows) keep the bsp shape | `aerospace-place.py send` moves the window and joins it level by level into the smallest corner. A moved window lands at the end of the workspace and gets no callback. |
+| Cmd+Shift+arrows swap, then fill a side, then cross monitors | `wm-direction.py aerospace`: AeroSpace's swap, then flatten and move at an edge. |
+| A window back from minimize returns to its own Space | AeroSpace forgets minimized windows and puts them on the focused workspace when they return. `aerospace-place.py changed` remembers each window's workspace and moves a returning window home, then follows it. |
+| Resize keys work on floating windows | AeroSpace's resize refuses floating windows (its issue #9). `aerospace-resize.sh` keeps native resize for tiles and grows floating windows from the right or bottom edge through `wm-resize.py --aerospace`. |
+| Unfloating returns a window to its tile | The float toggle runs `aerospace-place.py tile`, which joins the window back into its bsp spot. |
+| Bar: F/M badges, mode name, float chip, stable icons | AeroSpace drops minimized windows, so `changed` lists them for the bar when their app reports them minimized through Accessibility. Closed windows an app keeps alive are left out. |
+| Reset layout (Hyper+D, service R) | Returns a stacked group to tiles and balances sizes, keeping the bsp tree. |
+
+`aerospace-poll.sh` lists the windows and running apps twice a second. When
+anything changes it runs `aerospace-place.py changed`, which primes
+workspaces, returns unminimized windows, records minimized ones and refreshes
+the bar. `wm.sh` starts it with AeroSpace. Both profiles use `config-version = 2`
+and list workspaces 1-9 in `persistent-workspaces`, because version 2 no longer
+infers them from the bindings.
+
+Not matched: Alt+drag to move or resize (AeroSpace has no mouse modifier),
+insertion mode (AeroSpace's merge mode differs), and native Spaces features such
+as Mission Control and swipes, which don't match AeroSpace's virtual workspaces.
 
 ## Shortcuts
 
