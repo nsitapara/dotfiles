@@ -330,3 +330,9 @@ run = 'layout floating'
 [[on-window-detected]]
 if.app-id="com.mitchellh.ghostty"
 run= "layout tiling"
+
+# Catch-all, so it must stay the last callback: windows the rules above float
+# stop there. Tiled windows get yabai's bsp shape (see aerospace-place.sh).
+[[on-window-detected]]
+if = 'true'
+run = 'exec-and-forget $HOME/dotfiles/aerospace-place.sh'
