@@ -14,6 +14,8 @@ second window's join turns the pair the right way. This script does the rest:
                                            prime single-window workspaces and
                                            remember every window's workspace
   aerospace-place.py send WS [--follow]    move the focused window to WS
+  aerospace-place.py tile ID               a window just switched from floating to
+                                           tiled: walk it into its bsp spot
 
 AeroSpace forgets a minimized window and treats it as new when it comes back,
 putting it on the focused workspace. yabai (macOS Spaces) kept it on its own
@@ -151,6 +153,15 @@ def send(workspace, follow):
     walk_in(window_id, workspace, len(tiled(workspace)) - 1, follow)
 
 
+def tile(window_id):
+    """AeroSpace adds a window that stops floating at the end of the workspace,
+    like a moved one (no on-window-detected), so walk it in the same way."""
+    rows = json.loads(aerospace('list-windows', '--all', '--json', '--format', '%{window-id} %{workspace} %{window-layout}'))
+    row = next((r for r in rows if r['window-id'] == window_id), None)
+    if row and row['window-layout'] in TOWARD:
+        walk_in(window_id, row['workspace'], len(tiled(row['workspace'])) - 1, True)
+
+
 def load_memory():
     try:
         data = json.loads(MEMORY.read_text())
@@ -243,12 +254,14 @@ def restore(window_id, home, layout):
 def main(argv):
     if argv[:1] == ['send'] and len(argv) in (2, 3) and argv[2:] in ([], ['--follow']):
         send(argv[1], argv[2:] == ['--follow'])
+    elif argv[:1] == ['tile'] and len(argv) == 2 and argv[1].isdigit():
+        tile(int(argv[1]))
     elif argv == ['prime']:
         prime()
     elif argv == ['changed']:
         changed()
     else:
-        sys.exit('Usage: aerospace-place.py prime | changed | send WORKSPACE|prev|next [--follow]')
+        sys.exit('Usage: aerospace-place.py prime | changed | tile ID | send WORKSPACE|prev|next [--follow]')
 
 
 if __name__ == '__main__':

@@ -109,7 +109,10 @@ function run() {
         const win = accessibilityWindow();
         win.position = [frame.x, frame.y];
         win.size = [frame.w, frame.h];
-        win.position = [frame.x, frame.y];
+        // Resizing stales the handle again. The second position pass only
+        // corrects apps that move while resizing, so look the window up afresh
+        // and don't fail the toggle over it.
+        try { accessibilityWindow().position = [frame.x, frame.y]; } catch (_) {}
     }
 }
 

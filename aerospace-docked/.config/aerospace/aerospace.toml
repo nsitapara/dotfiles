@@ -82,12 +82,12 @@ outer.right =      10
     cmd-shift-right = 'exec-and-forget /usr/bin/python3 "$HOME/dotfiles/wm-direction.py" aerospace right'
 
 
-    cmd-equal = ['resize width +32']
-    cmd-minus = ['resize width -32']
+    cmd-equal = 'exec-and-forget $HOME/dotfiles/aerospace-resize.sh width 32'
+    cmd-minus = 'exec-and-forget $HOME/dotfiles/aerospace-resize.sh width -32'
     cmd-ctrl-equal = 'exec-and-forget /usr/bin/python3 $HOME/dotfiles/wm-size.py aerospace up'
     cmd-ctrl-minus = 'exec-and-forget /usr/bin/python3 $HOME/dotfiles/wm-size.py aerospace down'
-    cmd-shift-equal = ['resize height +32']
-    cmd-shift-minus = ['resize height -32']
+    cmd-shift-equal = 'exec-and-forget $HOME/dotfiles/aerospace-resize.sh height 32'
+    cmd-shift-minus = 'exec-and-forget $HOME/dotfiles/aerospace-resize.sh height -32'
     cmd-0 = 'balance-sizes' # Reset window sizes in the current workspace
     cmd-ctrl-0 = 'balance-sizes'
 
@@ -225,15 +225,15 @@ outer.right =      10
     space = 'mode main'
     esc = 'mode main'
 
-    left = ['resize width -16']
-    down = ['resize height +16']
-    up = ['resize height -16']
-    right = ['resize width +16']
+    left = 'exec-and-forget $HOME/dotfiles/aerospace-resize.sh width -16'
+    down = 'exec-and-forget $HOME/dotfiles/aerospace-resize.sh height 16'
+    up = 'exec-and-forget $HOME/dotfiles/aerospace-resize.sh height -16'
+    right = 'exec-and-forget $HOME/dotfiles/aerospace-resize.sh width 16'
 
-    shift-left = ['resize width -64']
-    shift-down = ['resize height +64']
-    shift-up = ['resize height -64']
-    shift-right = ['resize width +64']
+    shift-left = 'exec-and-forget $HOME/dotfiles/aerospace-resize.sh width -64'
+    shift-down = 'exec-and-forget $HOME/dotfiles/aerospace-resize.sh height 64'
+    shift-up = 'exec-and-forget $HOME/dotfiles/aerospace-resize.sh height -64'
+    shift-right = 'exec-and-forget $HOME/dotfiles/aerospace-resize.sh width 64'
 
 
 [mode.workspace.binding]
