@@ -6,7 +6,8 @@ start-at-login = false
 after-startup-command = [
     # JankyBorders - colors loaded from Omarchy theme
     # sketchybar has built-in detection of already running process
-    'exec-and-forget source ~/.config/omarchy/current/borders.sh && borders active_color=$BORDER_ACTIVE inactive_color=$BORDER_INACTIVE width=$BORDER_WIDTH',
+    # Same as yabairc: the omarchy theme's colours, Catppuccin Mocha if no theme is set.
+    'exec-and-forget [ -r ~/.config/omarchy/current/borders.sh ] && . ~/.config/omarchy/current/borders.sh; borders active_color=${BORDER_ACTIVE:-0xffcba6f7} inactive_color=${BORDER_INACTIVE:-0xff585b70} width=${BORDER_WIDTH:-8.0}',
     'exec-and-forget sketchybar',
     # 1s refresh poller — covers same-app window closes, which AeroSpace's async
     # pipeline never notices on its own (#1615). See comments in the script.
