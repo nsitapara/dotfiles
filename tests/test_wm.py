@@ -156,6 +156,11 @@ class WmTests(unittest.TestCase):
         scripts.mkdir()
         shutil.copy2(ROOT / "scripts/wm-lifecycle.sh", scripts / "wm-lifecycle.sh")
         (scripts / "wm-session.py").write_text("pass\n")
+        (scripts / "wm").mkdir()
+        collapse = scripts / "wm/collapse-desktops.sh"
+        collapse.write_text('#!/bin/bash\necho \'["collapse-desktops"]\' >> "$WM_TEST_ROOT/calls.jsonl"\n'
+                            'exit "${WM_TEST_COLLAPSE_EXIT:-0}"\n')
+        collapse.chmod(0o755)
         (scripts / "wm-bar.py").write_text("import os,pathlib,sys\npathlib.Path(os.environ['WM_TEST_ROOT'],'bar-backend').write_text(sys.argv[1])\n")
         helpers = self.path / "yabai/.config/yabai/scripts"
         helpers.mkdir(parents=True)
@@ -212,6 +217,20 @@ class WmTests(unittest.TestCase):
                 actual = set(self.state['running']) & {'AeroSpace', 'yabai', 'skhd'}
                 self.assertEqual(actual, expected)
                 self.assertEqual((self.path/'bar-backend').read_text(),target)
+
+    def test_aerospace_start_merges_desktops_first(self):
+        for exit_code in ("0", "1"):  # A failed merge warns but does not stop the switch.
+            with self.subTest(exit_code=exit_code):
+                self.env["WM_TEST_COLLAPSE_EXIT"] = exit_code
+                self.run_wm("yabai")
+                (self.path / "calls.jsonl").write_text("")
+                result = self.run_wm("aerospace")
+                names = [json.loads(line) for line in (self.path / "calls.jsonl").read_text().splitlines()]
+                merge = names.index(["collapse-desktops"])
+                start = next(i for i, c in enumerate(names) if c[0] == "open" and "AeroSpace" in c)
+                self.assertLess(merge, start)
+                self.assertIn("AeroSpace", self.state["running"])
+                self.assertEqual("Mission Control" in result.stderr, exit_code == "1")
 
     def test_failed_aerospace_start_restores_yabai(self):
         self.run_wm('yabai')

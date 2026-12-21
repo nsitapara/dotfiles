@@ -79,6 +79,10 @@ start_manager() {
             $ready || die "yabai did not become ready. Check Accessibility access."
             skhd_config="$HOME/.config/skhd/skhdrc" ;;
         aerospace)
+            # Windows left on yabai's extra desktops would be listed but never drawn.
+            if ! "$ROOT/scripts/wm/collapse-desktops.sh"; then
+                echo "Could not merge macOS desktops. Remove all but Desktop 1 on each display in Mission Control." >&2
+            fi
             open -a AeroSpace
             for _ in {1..30}; do
                 if probe_command aerospace list-monitors; then ready=true; break; fi
