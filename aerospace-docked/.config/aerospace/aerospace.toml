@@ -1,5 +1,11 @@
 # Reference: https://github.com/i3/i3/blob/next/etc/config
 
+config-version = 2
+# Workspaces that exist even when empty. Version 1 inferred these from the
+# bindings (1-9); version 2 defaults to none, which would drop empty ones that
+# the bar's pills and the display profiles' workspace-to-monitor moves expect.
+persistent-workspaces = ["1", "2", "3", "4", "5", "6", "7", "8", "9"]
+
 # Start AeroSpace at login
 start-at-login = false # Login startup is managed by ./wm.sh default; see YABAI.md.
 
