@@ -58,7 +58,14 @@ for i = 1, WORKSPACE_COUNT, 1 do
       padding_left = 0,  -- explicit: don't inherit the global 5/5 item padding
       padding_right = 0, -- so ICON_CELL is the ONLY thing setting icon spacing
       icon = { drawing = false },
-      label = { drawing = false },
+      -- Corner F (floating) or M (minimized), as the yabai bar drew them. A label
+      -- background would span the whole slot, so a shadow keeps it readable.
+      label = {
+        drawing = false, string = "F", width = ICON_CELL, align = "right",
+        font = "SF Pro:Heavy:10.0", color = colors.yellow,
+        y_offset = -7, padding_left = 0, padding_right = 1,
+        shadow = { drawing = true, color = colors.black, distance = 1, angle = 270 },
+      },
       background = {
         drawing = true,
         color = colors.transparent,
@@ -177,20 +184,48 @@ sbar.exec("aerospace list-workspaces --focused", function(result)
 end)
 
 -- Show Chrome once per window; group other apps. Keep the existing icon cap.
+-- One query covers every workspace. AeroSpace drops minimized windows, so
+-- aerospace-place.py lists them for the bar as id|workspace|app|minimized.
 local space_window_observer = sbar.add("item", { drawing = false, updates = true })
+local ICONS_COMMAND = "aerospace list-windows --all --format '%{window-id}|%{workspace}|%{app-name}|%{window-layout}' 2>/dev/null; "
+  .. 'cat "$HOME/.local/state/dotfiles-wm/aerospace-minimized.txt" 2>/dev/null'
 local function update_workspace_icons()
-  for i = 1, WORKSPACE_COUNT do
-    sbar.exec("aerospace list-windows --workspace " .. i .. " --format '%{app-name}'", function(result)
+  sbar.exec(ICONS_COMMAND, function(result)
+    if type(result) ~= "string" then return end
+    local windows = {}
+    for line in result:gmatch("[^\r\n]+") do
+      local id, space, app, layout = line:match("^(%d+)|([^|]*)|([^|]*)|([^|]*)$")
+      local index = tonumber(space)
+      -- A hidden app (Cmd+H) is not on screen; the yabai bar left it out too.
+      if id and index and app ~= "" and layout ~= "macos_native_window_of_hidden_app" then
+        windows[#windows + 1] = { id = tonumber(id), space = index, app = app,
+          badge = (layout == "minimized" and "M") or (layout == "floating" and "F") or nil }
+      end
+    end
+    -- Window ids keep icon positions stable when focus or minimizing reorders the list.
+    table.sort(windows, function(a, b) return a.id < b.id end)
+    local by_space, seen = {}, {}
+    for _, window in ipairs(windows) do
+      local i = window.space
+      by_space[i], seen[i] = by_space[i] or {}, seen[i] or {}
+      local entry = window.app ~= "Google Chrome" and seen[i][window.app]
+      if entry then
+        -- A grouped icon keeps a badge only if all of that app's windows share it.
+        if entry.badge ~= window.badge then entry.badge = nil end
+      else
+        entry = { app = window.app, badge = window.badge }
+        seen[i][window.app] = entry
+        table.insert(by_space[i], entry)
+      end
+    end
+    for i = 1, WORKSPACE_COUNT do
       local slots = space_icon_slots[i]
       local idx = 0
-      local seen = {}
-      for app_name in result:gmatch("[^\r\n]+") do
-        if app_name and app_name ~= "" and (app_name == "Google Chrome" or not seen[app_name]) then
-          seen[app_name] = true
-          if idx < #slots then
-            idx = idx + 1
-            slots[idx]:set({ drawing = true, background = { image = "app." .. app_name } })
-          end
+      for _, entry in ipairs(by_space[i] or {}) do
+        if idx < #slots then
+          idx = idx + 1
+          slots[idx]:set({ drawing = true, background = { image = "app." .. entry.app },
+            label = { drawing = entry.badge ~= nil, string = entry.badge or "" } })
         end
       end
       for s = idx + 1, #slots do
@@ -207,8 +242,8 @@ local function update_workspace_icons()
           spaces[i]:set({ icon = { padding_left = 10, padding_right = 5 } })
         end
       end
-    end)
-  end
+    end
+  end)
 end
 -- Opening or closing a window does not change workspace, so the pills also
 -- refresh when aerospace-poll.sh sees the window list change.

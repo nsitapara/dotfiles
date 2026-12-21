@@ -36,6 +36,7 @@ import time
 AEROSPACE = '/opt/homebrew/bin/aerospace'
 TOWARD = {'h_tiles': 'left', 'v_tiles': 'up'}  # where the preceding neighbour sits
 MEMORY = Path.home() / '.local/state/dotfiles-wm/aerospace-workspaces.json'
+MINIMIZED = Path.home() / '.local/state/dotfiles-wm/aerospace-minimized.txt'  # read by the bar
 FORGET_AFTER = 24 * 3600  # a window minimized longer than this opens where you are
 
 
@@ -170,7 +171,7 @@ def changed():
 def changed_locked():
     now = time.time()
     rows = json.loads(aerospace('list-windows', '--all', '--json',
-                                '--format', '%{window-id} %{workspace} %{window-layout}'))
+                                '--format', '%{window-id} %{workspace} %{window-layout} %{app-name}'))
     memory = {id: entry for id, entry in load_memory().items()
               if isinstance(entry, dict) and now - entry.get('at', 0) < FORGET_AFTER}
     returned = []
@@ -184,16 +185,50 @@ def changed_locked():
     for entry in memory.values():
         entry['present'] = False
     for row in rows:
-        memory[str(row['window-id'])] = {'workspace': row['workspace'], 'at': now, 'present': True}
+        memory[str(row['window-id'])] = {'workspace': row['workspace'], 'app': row['app-name'],
+                                         'at': now, 'present': True}
     for row, home in returned:
         memory[str(row['window-id'])]['workspace'] = home
-    MEMORY.parent.mkdir(parents=True, exist_ok=True)
-    temp = MEMORY.with_suffix('.tmp')
-    temp.write_text(json.dumps(memory))
-    os.replace(temp, MEMORY)
+    # A vanished window is minimized only if its app reports a minimized window for
+    # it. Apps such as GitHub Desktop or Spotify keep a closed window alive in
+    # WindowServer; those, and windows of quit apps, are forgotten.
+    gone = [id for id, entry in memory.items() if not entry['present']]
+    by_app = {}
+    for id in gone:
+        by_app.setdefault(memory[id].get('app') or '', []).append(id)
+    counts = minimized_counts([app for app in by_app if app]) if gone else {}
+    for app, ids in by_app.items():
+        ids.sort(key=lambda id: memory[id]['at'], reverse=True)  # most recently seen first
+        for id in ids[counts.get(app, 0):]:
+            del memory[id]
+    write_atomically(MEMORY, json.dumps(memory))
+    # The bar shows minimized windows with an M, as the yabai bar did.
+    write_atomically(MINIMIZED, ''.join(f"{id}|{entry['workspace']}|{entry.get('app', '')}|minimized\n"
+                                        for id, entry in memory.items() if not entry['present']))
     for row, home in returned:
         restore(row['window-id'], home, row['window-layout'])
+    subprocess.run(['sketchybar', '--trigger', 'aerospace_windows_change'], capture_output=True)
     prime()  # after any restore: a returning window is the one waiting most visibly
+
+
+def minimized_counts(apps):
+    """App name -> number of its windows that are minimized, from Accessibility."""
+    script = ('var se = Application("System Events"), out = {};'
+              'JSON.parse(%s).forEach(function (a) { out[a] = 0; try {'
+              ' se.processes.byName(a).windows().forEach(function (w) { try {'
+              '  if (w.attributes.byName("AXMinimized").value()) out[a]++; } catch (e) {} });'
+              ' } catch (e) {} }); JSON.stringify(out);') % json.dumps(json.dumps(apps))
+    try:
+        return jxa(script)
+    except (subprocess.CalledProcessError, ValueError):
+        return {}
+
+
+def write_atomically(path, text):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temp = path.with_suffix(path.suffix + '.tmp')
+    temp.write_text(text)
+    os.replace(temp, path)
 
 
 def restore(window_id, home, layout):

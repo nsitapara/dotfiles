@@ -23,11 +23,12 @@ while true; do
     pgrep -xq AeroSpace || exit 0
     front=$(lsappinfo info -only bundleid "$(lsappinfo front)" 2>/dev/null)
     case "$front" in *"$SKIP_FRONTMOST"*) continue ;; esac
-    # The same refresh tells the bar when a window opened, closed or changed
-    # workspace: AeroSpace has no event for that, so the pill icons went stale.
-    windows=$(/opt/homebrew/bin/aerospace list-windows --all --format '%{window-id}|%{workspace}|%{app-name}|%{window-layout}' 2>/dev/null)
+    # The same refresh notices a window opening, closing, moving or changing
+    # layout: AeroSpace has no event for that. aerospace-place.py changed then
+    # primes workspaces, returns unminimized windows and tells the bar.
+    # Apps too: quitting an app whose only window is minimized changes no window.
+    windows=$(/opt/homebrew/bin/aerospace list-windows --all --format '%{window-id}|%{workspace}|%{app-name}|%{window-layout}' 2>/dev/null; /opt/homebrew/bin/aerospace list-apps --format '%{app-pid}' 2>/dev/null)
     if [ "$windows" != "${last_windows-}" ]; then
-        [ -z "${last_windows+set}" ] || sketchybar --trigger aerospace_windows_change >/dev/null 2>&1
         last_windows=$windows
         # Prime one-window workspaces for the next bsp split; remember workspaces for unminimize.
         /usr/bin/python3 "$HOME/dotfiles/aerospace-place.py" changed >/dev/null 2>&1 &

@@ -76,9 +76,11 @@ class RestoreTests(unittest.TestCase):
             with self.subTest(name), tempfile.TemporaryDirectory() as tmp:
                 path = Path(tmp) / 'memory.json'
                 path.write_text(json.dumps(memory))
-                rows = json.dumps([{'window-id': 5, 'workspace': '1', 'window-layout': 'h_tiles'}])
+                rows = json.dumps([{'window-id': 5, 'workspace': '1', 'window-layout': 'h_tiles', 'app-name': 'Terminal'}])
                 restored = []
                 with patch.object(place, 'MEMORY', path), patch.object(place, 'prime'), \
+                        patch.object(place, 'MINIMIZED', Path(tmp) / 'minimized.txt'), \
+                        patch.object(place.subprocess, 'run'), \
                         patch.object(place, 'aerospace', return_value=rows), \
                         patch.object(place, 'restore', side_effect=lambda id, home, layout: restored.append((str(id), home))):
                     place.changed()
@@ -86,6 +88,28 @@ class RestoreTests(unittest.TestCase):
                 saved = json.loads(path.read_text())['5']
                 self.assertEqual(saved['present'], True)
                 self.assertEqual(saved['workspace'], expected[0][1] if expected else '1')
+
+
+class MinimizedTests(unittest.TestCase):
+    def test_vanished_windows_are_minimized_or_closed(self):
+        import json, tempfile, time
+        with tempfile.TemporaryDirectory() as tmp:
+            path, listing = Path(tmp) / 'memory.json', Path(tmp) / 'minimized.txt'
+            now = time.time()
+            path.write_text(json.dumps({
+                '7': {'workspace': '3', 'app': 'Slack', 'at': now, 'present': True},  # minimized now
+                '8': {'workspace': '4', 'app': 'Mail', 'at': now, 'present': True},   # closed now
+                '9': {'workspace': '4', 'app': 'Spotify', 'at': now, 'present': True},  # closed, kept alive
+            }))
+            rows = json.dumps([{'window-id': 5, 'workspace': '1', 'window-layout': 'h_tiles', 'app-name': 'Terminal'}])
+            with patch.object(place, 'MEMORY', path), patch.object(place, 'MINIMIZED', listing), \
+                    patch.object(place, 'prime'), patch.object(place.subprocess, 'run'), \
+                    patch.object(place, 'aerospace', return_value=rows), \
+                    patch.object(place, 'minimized_counts', return_value={'Slack': 1}):
+                place.changed()
+            saved = json.loads(path.read_text())
+            self.assertEqual(sorted(saved), ['5', '7'])  # closed windows are forgotten
+            self.assertEqual(listing.read_text(), '7|3|Slack|minimized\n')
 
 
 if __name__ == '__main__':
