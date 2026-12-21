@@ -304,4 +304,4 @@ run = 'layout floating'
 # stop there. Tiled windows get yabai's bsp shape (see aerospace-place.py).
 [[on-window-detected]]
 if = 'true'
-run = 'exec-and-forget /usr/bin/python3 $HOME/dotfiles/aerospace-place.py'
+run = 'test %{window-parent-container-layout} = h_tiles && join-with left || join-with up || true'

@@ -29,5 +29,7 @@ while true; do
     if [ "$windows" != "${last_windows-}" ]; then
         [ -z "${last_windows+set}" ] || sketchybar --trigger aerospace_windows_change >/dev/null 2>&1
         last_windows=$windows
+        # Ready workspaces left with one window for the next window's bsp split.
+        /usr/bin/python3 "$HOME/dotfiles/aerospace-place.py" prime >/dev/null 2>&1 &
     fi
 done

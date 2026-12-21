@@ -32,5 +32,32 @@ class PairedTests(unittest.TestCase):
                     self.assertEqual(place.paired(9, '1'), expected)
 
 
+class PrimeTests(unittest.TestCase):
+    def test_single_window_root_starts_opposite_the_wanted_split(self):
+        # The second window's join flips the root: wide monitors end side by side.
+        self.assertEqual(place.primed_root(True), 'v_tiles')
+        self.assertEqual(place.primed_root(False), 'h_tiles')
+
+    def test_prime_only_touches_single_window_workspaces(self):
+        workspaces = [{'workspace': '1', 'monitor-id': 1, 'workspace-root-container-layout': 'h_tiles'},
+                      {'workspace': '2', 'monitor-id': 1, 'workspace-root-container-layout': 'h_tiles'},
+                      {'workspace': '3', 'monitor-id': 1, 'workspace-root-container-layout': 'v_tiles'}]
+        counts = {'1': 1, '2': 2, '3': 1}
+        calls = []
+        def aerospace(*args):
+            calls.append(args)
+            if args[0] == 'list-monitors':
+                return '[{"monitor-id": 1, "monitor-appkit-nsscreen-screens-id": 1}]'
+            if args[0] == 'list-workspaces':
+                import json
+                return json.dumps(workspaces)
+            return ''
+        with patch.object(place, 'aerospace', side_effect=aerospace), \
+                patch.object(place, 'screen_shapes', return_value={1: True}), \
+                patch.object(place, 'tiled', side_effect=lambda ws: [(0, 'h_tiles')] * counts[ws]):
+            place.prime()
+        self.assertEqual([c for c in calls if c[0] == 'layout'], [('layout', '--workspace', '1', '--root', 'v_tiles')])
+
+
 if __name__ == '__main__':
     unittest.main()
