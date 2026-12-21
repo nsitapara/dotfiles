@@ -40,6 +40,9 @@ local center_float = sbar.add("item", "center_app.float", {
   position = "center",
   display = "active",
   drawing = false,
+  -- Events reach a hidden item only with updates = true; the default
+  -- (when_shown) left a hidden chip unable to show itself again.
+  updates = true,
   icon = { drawing = false },
   label = {
     string = "float",
@@ -80,24 +83,24 @@ center_label:subscribe("front_app_switched", function(env)
   set_app(env.INFO)
 end)
 
-local float_busy, float_pending, float_shown = false, false, false
+-- A generation counter, not a busy flag: a query whose callback never came back
+-- (no output) left the flag set and froze the chip until the bar reloaded.
+-- The trailing echo makes sure there is always output.
+local float_generation, float_shown = 0, false
 local function update_float()
-  if float_busy then float_pending = true; return end
-  float_busy = true
+  float_generation = float_generation + 1
+  local request = float_generation
   sbar.exec('export PATH="$PATH:/opt/homebrew/bin"; if pgrep -xq yabai; then '
     .. 'yabai -m query --windows is-floating --window 2>/dev/null; '
-    .. 'else aerospace list-windows --focused --format "%{window-layout}" 2>/dev/null; fi',
-    function(window)
-      local floating = (type(window) == "table" and window["is-floating"] == true)
-        or (type(window) == "string" and window:match("^%s*floating") ~= nil)
+    .. 'else aerospace list-windows --focused --format "%{window-layout}" 2>/dev/null; fi; echo .',
+    function(result)
+      if request ~= float_generation then return end
+      local text = type(result) == "string" and result or ""
+      local floating = text:match('"is%-floating"%s*:%s*true') ~= nil
+        or text:match("^%s*floating%s") ~= nil
       if floating ~= float_shown then
         float_shown = floating
         center_float:set({ drawing = floating })
-      end
-      float_busy = false
-      if float_pending then
-        float_pending = false
-        update_float()
       end
     end)
 end

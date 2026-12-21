@@ -41,23 +41,33 @@ function run() {
     if (selected['window-is-fullscreen']) throw Error('Leave fullscreen before toggling floating');
     // The frame comes from WindowServer by AeroSpace's window id. The app's
     // AXFocusedWindow is empty while the window floats, which broke unfloating.
-    const cg = ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo($.kCGWindowListOptionIncludingWindow, id)))[0];
-    if (!cg || cg.kCGWindowOwnerPID !== pid) throw Error('Window is gone; retry the float shortcut');
-    const bounds = cg.kCGWindowBounds;
-    const pos = [bounds.X, bounds.Y], size = [bounds.Width, bounds.Height];
+    function currentFrame() {
+        const cg = ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo($.kCGWindowListOptionIncludingWindow, id)))[0];
+        if (!cg || cg.kCGWindowOwnerPID !== pid) throw Error('Window is gone; retry the float shortcut');
+        const b = cg.kCGWindowBounds;
+        return {pos: [b.X, b.Y], size: [b.Width, b.Height]};
+    }
+    const {pos, size} = currentFrame();
     // Only floating needs the Accessibility window, to place it: the app's window
-    // with the same frame, so a focus change in between cannot move another one.
+    // with the frame WindowServer reports for this id right now, so a focus change
+    // in between cannot move another one. Floating changes the frame, so after it
+    // the frame is read again, retrying while AeroSpace settles it.
     function accessibilityWindow() {
         const proc = Application('System Events').processes.whose({unixId: pid})[0];
-        const same = w => {
-            try {
-                const p = w.position(), s = w.size();
-                return [p[0] - pos[0], p[1] - pos[1], s[0] - size[0], s[1] - size[1]].every(d => Math.abs(d) <= 2);
-            } catch (_) { return false; }
-        };
-        const win = proc.windows().find(same);
-        if (!win) throw Error('Window focus changed; retry the float shortcut');
-        return win;
+        for (let attempt = 0; attempt < 10; attempt++) {
+            const now = currentFrame();
+            const same = w => {
+                try {
+                    const p = w.position(), s = w.size();
+                    return [p[0] - now.pos[0], p[1] - now.pos[1], s[0] - now.size[0], s[1] - now.size[1]]
+                        .every(d => Math.abs(d) <= 2);
+                } catch (_) { return false; }
+            };
+            const win = proc.windows().find(same);
+            if (win) return win;
+            delay(0.05);
+        }
+        throw Error('Window focus changed; retry the float shortcut');
     }
     const primaryH = $.NSScreen.screens.js[0].frame.size.height;
     const cx = pos[0] + size[0]/2, cy = primaryH - pos[1] - size[1]/2;
@@ -92,8 +102,11 @@ function run() {
         command(['layout', '--window-id', String(id), 'tiling']);
     } else {
         const frame = restoreFrame(cache[key], area, 0.8);
-        const win = accessibilityWindow();
+        accessibilityWindow();  // confirm the window before changing anything
         command(['layout', '--window-id', String(id), 'floating']);
+        // System Events' handle goes stale once AeroSpace floats the window
+        // ("Can't get object"), so look the window up again to place it.
+        const win = accessibilityWindow();
         win.position = [frame.x, frame.y];
         win.size = [frame.w, frame.h];
         win.position = [frame.x, frame.y];
