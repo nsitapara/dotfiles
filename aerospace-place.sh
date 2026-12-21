@@ -1,12 +1,16 @@
 #!/bin/bash
-# Place a new tiled window the way yabai's bsp layout did on the desk: two
-# windows sit side by side, and a third splits the right-hand one, leaving one
-# large window on the left and two stacked on the right. AeroSpace would add
-# the third as another equal column instead.
+# Place a new tiled window the way yabai's bsp layout did: it splits the window
+# it opened next to (the focused one) in half, alternating side by side and top
+# and bottom, so each new window is smaller than the last. AeroSpace would add
+# it as another equal column or row instead.
+#
+# AeroSpace puts the new window right after the focused one in the same
+# container. Joining it with that neighbour gives the pair their own container
+# of the opposite orientation, which AeroSpace's normalization keeps: every
+# container holds two nodes and orientations alternate down the tree.
 #
 # Run from the catch-all on-window-detected callback, which sets
-# AEROSPACE_WINDOW_ID. A window that lands inside an existing stack, or on a
-# workspace with fewer than three tiled windows, is left where AeroSpace put it.
+# AEROSPACE_WINDOW_ID. The first two windows on a workspace stay side by side.
 wid=${AEROSPACE_WINDOW_ID:?Run from an AeroSpace on-window-detected callback}
 aero=/opt/homebrew/bin/aerospace
 
@@ -19,8 +23,11 @@ for _ in $(seq 20); do
 done
 IFS='|' read -r _ workspace layout <<< "$info"
 
-# Only a new top-level column on a landscape (horizontal) workspace.
-[ "$layout" = h_tiles ] || exit 0
+case "$layout" in
+    h_tiles) toward=left ;;  # side by side: the neighbour is on the left
+    v_tiles) toward=up ;;    # stacked: the neighbour is above
+    *) exit 0 ;;             # floating, accordion or not placed
+esac
 tiled=$("$aero" list-windows --workspace "$workspace" --format '%{window-layout}' | grep -vc floating)
 [ "$tiled" -ge 3 ] || exit 0
-"$aero" join-with --window-id "$wid" left
+"$aero" join-with --window-id "$wid" "$toward"
