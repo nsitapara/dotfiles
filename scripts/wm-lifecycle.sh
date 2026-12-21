@@ -90,6 +90,11 @@ start_manager() {
             done
             $ready || die "AeroSpace did not become ready."
             aerospace enable on
+            # after-startup-command starts it too, but not after a rolled-back
+            # switch has quit AeroSpace once. The poller keeps a single instance.
+            if [ -x "$ROOT/aerospace-poll.sh" ]; then
+                nohup "$ROOT/aerospace-poll.sh" >/dev/null 2>&1 &
+            fi
             return ;;
     esac
     start_shortcuts "$skhd_config"

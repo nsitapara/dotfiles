@@ -210,9 +210,12 @@ local function update_workspace_icons()
     end)
   end
 end
-space_window_observer:subscribe("aerospace_workspace_change", function(env)
-  update_workspace_icons()
-end)
+-- Opening or closing a window does not change workspace, so the pills also
+-- refresh when aerospace-poll.sh sees the window list change.
+space_window_observer:subscribe({ "aerospace_workspace_change", "aerospace_windows_change" },
+  function(env)
+    update_workspace_icons()
+  end)
 
 -- workspace_to_display above is resolved once at load, so a display appearing or
 -- disappearing (monitor hotplug, or Screen Sharing's virtual display) leaves
