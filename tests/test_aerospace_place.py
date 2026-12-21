@@ -38,11 +38,12 @@ class PrimeTests(unittest.TestCase):
         self.assertEqual(place.primed_root(True), 'v_tiles')
         self.assertEqual(place.primed_root(False), 'h_tiles')
 
-    def test_prime_only_touches_single_window_workspaces(self):
+    def test_prime_readies_empty_and_single_window_workspaces(self):
         workspaces = [{'workspace': '1', 'monitor-id': 1, 'workspace-root-container-layout': 'h_tiles'},
                       {'workspace': '2', 'monitor-id': 1, 'workspace-root-container-layout': 'h_tiles'},
-                      {'workspace': '3', 'monitor-id': 1, 'workspace-root-container-layout': 'v_tiles'}]
-        counts = {'1': 1, '2': 2, '3': 1}
+                      {'workspace': '3', 'monitor-id': 1, 'workspace-root-container-layout': 'v_tiles'},
+                      {'workspace': '4', 'monitor-id': 1, 'workspace-root-container-layout': 'h_tiles'}]
+        counts = {'1': 1, '2': 2, '3': 1, '4': 0}
         calls = []
         def aerospace(*args):
             calls.append(args)
@@ -56,7 +57,8 @@ class PrimeTests(unittest.TestCase):
                 patch.object(place, 'screen_shapes', return_value={1: True}), \
                 patch.object(place, 'tiled', side_effect=lambda ws: [(0, 'h_tiles')] * counts[ws]):
             place.prime()
-        self.assertEqual([c for c in calls if c[0] == 'layout'], [('layout', '--workspace', '1', '--root', 'v_tiles')])
+        self.assertEqual([c for c in calls if c[0] == 'layout'], [('layout', '--workspace', '1', '--root', 'v_tiles'),
+                                                                   ('layout', '--workspace', '4', '--root', 'v_tiles')])
 
 
 class RestoreTests(unittest.TestCase):
@@ -102,11 +104,18 @@ class MinimizedTests(unittest.TestCase):
                 '9': {'workspace': '4', 'app': 'Spotify', 'at': now, 'present': True},  # closed, kept alive
             }))
             rows = json.dumps([{'window-id': 5, 'workspace': '1', 'window-layout': 'h_tiles', 'app-name': 'Terminal'}])
+            asked = []
+            def counts(apps):
+                asked.extend(apps)
+                return {'Slack': 1}
+            # Mail has quit; Slack and Spotify still run.
+            answer = lambda *args: 'Slack\nSpotify\nTerminal\n' if args[0] == 'list-apps' else rows
             with patch.object(place, 'MEMORY', path), patch.object(place, 'MINIMIZED', listing), \
                     patch.object(place, 'prime'), patch.object(place.subprocess, 'run'), \
-                    patch.object(place, 'aerospace', return_value=rows), \
-                    patch.object(place, 'minimized_counts', return_value={'Slack': 1}):
+                    patch.object(place, 'aerospace', side_effect=answer), \
+                    patch.object(place, 'minimized_counts', side_effect=counts):
                 place.changed()
+            self.assertEqual(sorted(asked), ['Slack', 'Spotify'])  # a quit app is not asked
             saved = json.loads(path.read_text())
             self.assertEqual(sorted(saved), ['5', '7'])  # closed windows are forgotten
             self.assertEqual(listing.read_text(), '7|3|Slack|minimized\n')

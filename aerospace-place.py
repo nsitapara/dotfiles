@@ -11,7 +11,7 @@ holding a single window to be primed with the opposite orientation, so the
 second window's join turns the pair the right way. This script does the rest:
 
   aerospace-place.py changed              after any window change (aerospace-poll.sh):
-                                           prime single-window workspaces and
+                                           prime empty and single-window workspaces and
                                            remember every window's workspace
   aerospace-place.py send WS [--follow]    move the focused window to WS
   aerospace-place.py tile ID               a window just switched from floating to
@@ -108,7 +108,9 @@ def prime():
     shapes = None  # read only when a workspace needs priming; it costs an osascript run
     for row in json.loads(aerospace('list-workspaces', '--all', '--json', '--format',
                                     '%{workspace} %{monitor-id} %{workspace-root-container-layout}')):
-        if len(tiled(row['workspace'])) != 1:
+        # Empty ones too: a new app can open its first two windows before the
+        # poller has seen the first, so the workspace must be ready in advance.
+        if len(tiled(row['workspace'])) > 1:
             continue
         shapes = shapes if shapes is not None else screen_shapes()
         wide = shapes.get(monitors.get(row['monitor-id'], 0), True)
@@ -200,14 +202,22 @@ def changed_locked():
                                          'at': now, 'present': True}
     for row, home in returned:
         memory[str(row['window-id'])]['workspace'] = home
+    # The quick, visible work first: a returning window goes home, and empty or
+    # single-window workspaces are primed before the next window can arrive.
+    for row, home in returned:
+        restore(row['window-id'], home, row['window-layout'])
+    prime()
     # A vanished window is minimized only if its app reports a minimized window for
     # it. Apps such as GitHub Desktop or Spotify keep a closed window alive in
-    # WindowServer; those, and windows of quit apps, are forgotten.
+    # WindowServer; those, and windows of quit apps, are forgotten. Only running
+    # apps are asked: System Events is slow to answer for one that is quitting.
     gone = [id for id, entry in memory.items() if not entry['present']]
     by_app = {}
     for id in gone:
         by_app.setdefault(memory[id].get('app') or '', []).append(id)
-    counts = minimized_counts([app for app in by_app if app]) if gone else {}
+    running = set(aerospace('list-apps', '--format', '%{app-name}').splitlines()) if gone else set()
+    asked = [app for app in by_app if app and app in running]
+    counts = minimized_counts(asked) if asked else {}
     for app, ids in by_app.items():
         ids.sort(key=lambda id: memory[id]['at'], reverse=True)  # most recently seen first
         for id in ids[counts.get(app, 0):]:
@@ -216,10 +226,7 @@ def changed_locked():
     # The bar shows minimized windows with an M, as the yabai bar did.
     write_atomically(MINIMIZED, ''.join(f"{id}|{entry['workspace']}|{entry.get('app', '')}|minimized\n"
                                         for id, entry in memory.items() if not entry['present']))
-    for row, home in returned:
-        restore(row['window-id'], home, row['window-layout'])
     subprocess.run(['sketchybar', '--trigger', 'aerospace_windows_change'], capture_output=True)
-    prime()  # after any restore: a returning window is the one waiting most visibly
 
 
 def minimized_counts(apps):
