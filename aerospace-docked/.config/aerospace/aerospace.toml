@@ -245,10 +245,10 @@ outer.right =      10
     up = ['focus-monitor prev']
     down = ['focus-monitor next']
     
-    shift-right = ['move-node-to-workspace next --focus-follows-window']
-    shift-left = ['move-node-to-workspace prev --focus-follows-window']
-    shift-up = ['move-node-to-monitor prev --focus-follows-window']
-    shift-down = ['move-node-to-monitor next --focus-follows-window']
+    shift-right = ['exec-and-forget /usr/bin/python3 $HOME/dotfiles/aerospace-place.py send next --follow']
+    shift-left = ['exec-and-forget /usr/bin/python3 $HOME/dotfiles/aerospace-place.py send prev --follow']
+    shift-up = ['move-node-to-monitor --wrap-around prev --focus-follows-window']
+    shift-down = ['move-node-to-monitor --wrap-around next --focus-follows-window']
 
 
 

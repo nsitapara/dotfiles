@@ -110,9 +110,15 @@ def send(workspace, follow):
     if source == workspace:
         return
     floating = focused[0]['window-layout'] not in TOWARD
-    already = len(tiled(workspace))
-    aerospace('move-node-to-workspace', '--window-id', window_id,
-              *(['--focus-follows-window'] if follow else []), workspace)
+    # WORKSPACE may be prev or next; AeroSpace resolves those, so read where it went.
+    # AeroSpace refuses --window-id with prev/next; those act on the focused window, which this is.
+    target = ['--no-stdin'] if workspace in ('prev', 'next') else ['--window-id', window_id]
+    aerospace('move-node-to-workspace', *target, *(['--focus-follows-window'] if follow else []), workspace)
+    moved = json.loads(aerospace('list-windows', '--all', '--json', '--format', '%{window-id} %{workspace}'))
+    workspace = next((w['workspace'] for w in moved if w['window-id'] == window_id), source)
+    if workspace == source:
+        return
+    already = len(tiled(workspace)) - 1  # the windows that were there before it
     if floating or already < 1:
         return
     # A hidden workspace is not laid out, so its frames say nothing; one join per
@@ -133,7 +139,7 @@ def main(argv):
     elif argv == ['prime']:
         prime()
     else:
-        sys.exit('Usage: aerospace-place.py prime | send WORKSPACE [--follow]')
+        sys.exit('Usage: aerospace-place.py prime | send WORKSPACE|prev|next [--follow]')
 
 
 if __name__ == '__main__':
