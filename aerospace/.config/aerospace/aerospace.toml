@@ -180,7 +180,9 @@ outer.right =      10
     alt-shift-c = 'reload-config'
 
     # Reset view to default split
-    cmd-ctrl-alt-shift-d = 'flatten-workspace-tree'
+    # Reset as yabai's bsp + balance did: back to tiles if stacked, equal sizes,
+    # keeping the bsp tree (flattening would turn it into equal columns).
+    cmd-ctrl-alt-shift-d = 'layout tiles || true && balance-sizes'
 
     # Floating window
     # Float toggle restores the last saved floating size and position.
@@ -197,7 +199,7 @@ outer.right =      10
     esc = ['reload-config', 'mode main']
     f15 = 'mode main'
     space = 'mode main'
-    r = ['flatten-workspace-tree', 'mode main'] # reset layout
+    r = 'layout tiles || true && balance-sizes' # reset layout; stays in service mode, as in yabai
     f = ['exec-and-forget $HOME/dotfiles/aerospace-float-toggle.sh', 'mode main'] # Float toggle restores saved geometry
     backspace = ['close-all-windows-but-current', 'mode main']
 
