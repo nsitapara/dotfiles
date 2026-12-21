@@ -10,21 +10,33 @@ AeroSpace draws them: it joins the window with the one it opened next to
 holding a single window to be primed with the opposite orientation, so the
 second window's join turns the pair the right way. This script does the rest:
 
-  aerospace-place.py prime                prime single-window workspaces
-                                           (aerospace-poll.sh runs it on every
-                                           window change)
+  aerospace-place.py changed              after any window change (aerospace-poll.sh):
+                                           prime single-window workspaces and
+                                           remember every window's workspace
   aerospace-place.py send WS [--follow]    move the focused window to WS
+
+AeroSpace forgets a minimized window and treats it as new when it comes back,
+putting it on the focused workspace. yabai (macOS Spaces) kept it on its own
+Space. changed notices a window that reappears somewhere else after being gone,
+puts it back there and follows it, as macOS did (on-window-detected does not
+fire for a window back from minimize).
 
 A moved window lands at the end of the target workspace instead of next to a
 window, so it is joined step by step into the smallest corner until it pairs
 with the last window, as if it had opened there.
 """
+import fcntl
 import json
+import os
+from pathlib import Path
 import subprocess
 import sys
+import time
 
 AEROSPACE = '/opt/homebrew/bin/aerospace'
 TOWARD = {'h_tiles': 'left', 'v_tiles': 'up'}  # where the preceding neighbour sits
+MEMORY = Path.home() / '.local/state/dotfiles-wm/aerospace-workspaces.json'
+FORGET_AFTER = 24 * 3600  # a window minimized longer than this opens where you are
 
 
 def aerospace(*args):
@@ -90,15 +102,32 @@ def primed_root(wide):
 def prime():
     monitors = {m['monitor-id']: m['monitor-appkit-nsscreen-screens-id'] for m in json.loads(aerospace(
         'list-monitors', '--json', '--format', '%{monitor-id} %{monitor-appkit-nsscreen-screens-id}'))}
-    shapes = screen_shapes()
+    shapes = None  # read only when a workspace needs priming; it costs an osascript run
     for row in json.loads(aerospace('list-workspaces', '--all', '--json', '--format',
                                     '%{workspace} %{monitor-id} %{workspace-root-container-layout}')):
         if len(tiled(row['workspace'])) != 1:
             continue
+        shapes = shapes if shapes is not None else screen_shapes()
         wide = shapes.get(monitors.get(row['monitor-id'], 0), True)
         want = primed_root(wide)
         if row['workspace-root-container-layout'] != want:
             aerospace('layout', '--workspace', row['workspace'], '--root', want)
+
+
+def walk_in(window_id, workspace, already, laid_out):
+    """Join a window that landed at the end of WORKSPACE into its bsp spot."""
+    if already < 1:
+        return
+    # A hidden workspace is not laid out, so its frames say nothing; one join per
+    # level of a spiral of that many windows is the same walk.
+    steps = already if laid_out else max(1, already - 1)
+    for _ in range(steps):
+        direction = TOWARD.get(dict(tiled(workspace)).get(window_id) or '')
+        if not direction:
+            return
+        aerospace('join-with', '--window-id', window_id, direction)
+        if laid_out and paired(window_id, workspace):
+            return
 
 
 def send(workspace, follow):
@@ -116,21 +145,64 @@ def send(workspace, follow):
     aerospace('move-node-to-workspace', *target, *(['--focus-follows-window'] if follow else []), workspace)
     moved = json.loads(aerospace('list-windows', '--all', '--json', '--format', '%{window-id} %{workspace}'))
     workspace = next((w['workspace'] for w in moved if w['window-id'] == window_id), source)
-    if workspace == source:
+    if workspace == source or floating:
         return
-    already = len(tiled(workspace)) - 1  # the windows that were there before it
-    if floating or already < 1:
-        return
-    # A hidden workspace is not laid out, so its frames say nothing; one join per
-    # level of a spiral of that many windows is the same walk.
-    steps = already if follow else max(1, already - 1)
-    for _ in range(steps):
-        direction = TOWARD.get(dict(tiled(workspace)).get(window_id) or '')
-        if not direction:
-            return
-        aerospace('join-with', '--window-id', window_id, direction)
-        if follow and paired(window_id, workspace):
-            return
+    walk_in(window_id, workspace, len(tiled(workspace)) - 1, follow)
+
+
+def load_memory():
+    try:
+        data = json.loads(MEMORY.read_text())
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def changed():
+    # The poller starts this in the background; one run at a time, or two could
+    # both send the same window home.
+    MEMORY.parent.mkdir(parents=True, exist_ok=True)
+    with open(MEMORY.with_suffix('.lock'), 'w') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        changed_locked()
+
+
+def changed_locked():
+    now = time.time()
+    rows = json.loads(aerospace('list-windows', '--all', '--json',
+                                '--format', '%{window-id} %{workspace} %{window-layout}'))
+    memory = {id: entry for id, entry in load_memory().items()
+              if isinstance(entry, dict) and now - entry.get('at', 0) < FORGET_AFTER}
+    returned = []
+    for row in rows:
+        entry = memory.get(str(row['window-id']))
+        # Back after being gone (minimized) and somewhere else: AeroSpace put it
+        # on the focused workspace. on-window-detected does not fire for this.
+        if entry and not entry.get('present', True) and entry['workspace'] != row['workspace']:
+            returned.append((row, entry['workspace']))
+    # Windows that vanished keep their last workspace: they may only be minimized.
+    for entry in memory.values():
+        entry['present'] = False
+    for row in rows:
+        memory[str(row['window-id'])] = {'workspace': row['workspace'], 'at': now, 'present': True}
+    for row, home in returned:
+        memory[str(row['window-id'])]['workspace'] = home
+    MEMORY.parent.mkdir(parents=True, exist_ok=True)
+    temp = MEMORY.with_suffix('.tmp')
+    temp.write_text(json.dumps(memory))
+    os.replace(temp, MEMORY)
+    for row, home in returned:
+        restore(row['window-id'], home, row['window-layout'])
+    prime()  # after any restore: a returning window is the one waiting most visibly
+
+
+def restore(window_id, home, layout):
+    """Put a window back from minimize on its own workspace and follow it, as macOS did."""
+    aerospace('move-node-to-workspace', '--window-id', window_id, home)
+    aerospace('workspace', home)
+    aerospace('focus', '--window-id', window_id)
+    if layout in TOWARD:
+        walk_in(window_id, home, len(tiled(home)) - 1, True)
 
 
 def main(argv):
@@ -138,12 +210,14 @@ def main(argv):
         send(argv[1], argv[2:] == ['--follow'])
     elif argv == ['prime']:
         prime()
+    elif argv == ['changed']:
+        changed()
     else:
-        sys.exit('Usage: aerospace-place.py prime | send WORKSPACE|prev|next [--follow]')
+        sys.exit('Usage: aerospace-place.py prime | changed | send WORKSPACE|prev|next [--follow]')
 
 
 if __name__ == '__main__':
     try:
         main(sys.argv[1:])
-    except (subprocess.CalledProcessError, ValueError, KeyError) as error:
+    except (subprocess.CalledProcessError, ValueError, KeyError, OSError) as error:
         sys.exit('aerospace-place: ' + str(getattr(error, 'stderr', '') or error).strip())

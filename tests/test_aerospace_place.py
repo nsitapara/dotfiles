@@ -59,5 +59,34 @@ class PrimeTests(unittest.TestCase):
         self.assertEqual([c for c in calls if c[0] == 'layout'], [('layout', '--workspace', '1', '--root', 'v_tiles')])
 
 
+class RestoreTests(unittest.TestCase):
+    def test_a_window_back_from_minimize_returns_home(self):
+        import json, tempfile, time
+        cases = {
+            # id 5 was on ws 6, vanished (minimized), reappears on the focused ws 1.
+            'back from minimize': ({'5': {'workspace': '6', 'at': time.time(), 'present': False}}, [('5', '6')]),
+            # Present all along and moved by the user: not a restore.
+            'moved while visible': ({'5': {'workspace': '6', 'at': time.time(), 'present': True}}, []),
+            # Gone longer than a day: opens where you are.
+            'minimized long ago': ({'5': {'workspace': '6', 'at': time.time() - 2 * 86400, 'present': False}}, []),
+            # Never seen: a new window.
+            'new window': ({}, []),
+        }
+        for name, (memory, expected) in cases.items():
+            with self.subTest(name), tempfile.TemporaryDirectory() as tmp:
+                path = Path(tmp) / 'memory.json'
+                path.write_text(json.dumps(memory))
+                rows = json.dumps([{'window-id': 5, 'workspace': '1', 'window-layout': 'h_tiles'}])
+                restored = []
+                with patch.object(place, 'MEMORY', path), patch.object(place, 'prime'), \
+                        patch.object(place, 'aerospace', return_value=rows), \
+                        patch.object(place, 'restore', side_effect=lambda id, home, layout: restored.append((str(id), home))):
+                    place.changed()
+                self.assertEqual(restored, expected)
+                saved = json.loads(path.read_text())['5']
+                self.assertEqual(saved['present'], True)
+                self.assertEqual(saved['workspace'], expected[0][1] if expected else '1')
+
+
 if __name__ == '__main__':
     unittest.main()
