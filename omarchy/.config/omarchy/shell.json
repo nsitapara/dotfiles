@@ -1,21 +1,45 @@
 {
   "bar": {
+    "background": "glassy",
     "centerAnchor": "omarchy.clock",
+    "id": "nsitapara.bar",
     "layout": {
       "center": [
         {
           "id": "omarchy.indicators"
         },
         {
-          "id": "omarchy.clock",
+          "birthYear": 1991,
           "format": "ddd d MMM h:mm AP",
           "formatAlt": "d MMMM 'W'ww yyyy",
-          "verticalFormat": "HH\n—\nmm",
-          "birthYear": 1991,
-          "lifeExpectancy": 90
+          "id": "omarchy.clock",
+          "lifeExpectancy": 90,
+          "verticalFormat": "HH\n—\nmm"
         },
         {
-          "id": "omarchy.keyboard-layout"
+          "id": "omarchy.elsewhen",
+          "cities": [
+            {
+              "name": "Pacific",
+              "zone": "US/Pacific"
+            },
+            {
+              "name": "New York",
+              "zone": "America/New_York"
+            },
+            {
+              "name": "London",
+              "zone": "Europe/London"
+            },
+            {
+              "name": "Dubai",
+              "zone": "Asia/Dubai"
+            },
+            {
+              "name": "Tokyo",
+              "zone": "Asia/Tokyo"
+            }
+          ]
         },
         {
           "id": "omarchy.weather"
@@ -24,43 +48,45 @@
           "id": "omarchy.system-update"
         }
       ],
+      "centerBegin": [],
+      "centerEnd": [],
       "left": [
         {
-          "id": "omarchy.menu"
-        },
-        {
           "id": "tornikegomareli.spaces",
-          "labelStyle": "number",
-          "showIcons": true,
           "showApps": "all",
           "perMonitor": true,
-          "persistentWorkspaces": 0,
-          "hideEmpty": false
+          "persistentWorkspaces": 0
         }
       ],
       "right": [
         {
+          "id": "omarchy.keyboard-layout"
+        },
+        {
+          "hidden": [],
           "id": "nsitapara.tray",
           "pinned": [
             "Stremio",
             "discord_status_icon_1",
-            "steam",
-            "Slack_status_icon_1"
+            "Slack_status_icon_1",
+            "steam"
+          ]
+        },
+        {
+          "id": "akitaonrails.ai-usagebar",
+          "hiddenBarEntries": [
+            "zai",
+            "openrouter"
           ],
-          "hidden": []
+          "lastSelectedEntryId": "anthropic",
+          "showProvider": false,
+          "tabNames": false
+        },
+        {
+          "id": "omarchy.clipboard"
         },
         {
           "id": "nsitapara.lan-mouse"
-        },
-        {
-          "id": "nsitapara.system-monitor",
-          "barMode": "All"
-        },
-        {
-          "id": "omaplug"
-        },
-        {
-          "id": "vinicgobbi.clipboard"
         },
         {
           "id": "omarchy.tailscale"
@@ -75,6 +101,9 @@
           "id": "omarchy.network"
         },
         {
+          "id": "omarchy.mv7plus"
+        },
+        {
           "id": "omarchy.audio"
         },
         {
@@ -84,21 +113,34 @@
           "id": "omarchy.power"
         },
         {
+          "id": "omaplug"
+        },
+        {
           "id": "jankeesvw.notification-center"
         }
-      ]
+      ],
+      "tray": []
     },
     "position": "top",
-    "transparent": false,
-    "id": "nsitapara.bar"
+    "transparent": true
+  },
+  "disabledPlugins": [
+    "omarchy.clipboard"
+  ],
+  "dock": {
+    "autohide": true
   },
   "idle": {
     "lock": 300,
     "screensaver": 150
   },
-  "plugins": [],
-  "version": 1,
-  "disabledPlugins": [
-    "omarchy.clipboard"
-  ]
+  "plugins": [
+    {
+      "id": "typecraft.omacast"
+    },
+    {
+      "id": "io.github.smoothpixels.cursor-accent"
+    }
+  ],
+  "version": 1
 }
