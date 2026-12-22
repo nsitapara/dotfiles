@@ -95,7 +95,8 @@ outer.right =      10
     # settle remembers the toggled split for this workspace (see aerospace-place.py).
     cmd-j = ['layout tiles horizontal vertical', 'exec-and-forget /usr/bin/python3 $HOME/dotfiles/aerospace-place.py settle']
     cmd-comma = 'layout accordion horizontal vertical'
-    cmd-f = 'fullscreen'
+    # The bar's Z badge and chip follow at once.
+    cmd-f = ['fullscreen', 'exec-and-forget sketchybar --trigger aerospace_windows_change']
 
     # =========================================================================
     # WORKSPACE KEYBOARD SHORTCUTS

@@ -244,7 +244,7 @@ binary space partitioning and no events for several of these cases.
 | A window back from minimize returns to its own Space | AeroSpace forgets minimized windows and puts them on the focused workspace when they return. `aerospace-place.py changed` remembers each window's workspace and moves a returning window home, then follows it. |
 | Resize keys work on floating windows | AeroSpace's resize refuses floating windows (its issue #9). `aerospace-resize.sh` keeps native resize for tiles and grows floating windows from the right or bottom edge through `wm-resize.py --aerospace`. |
 | Unfloating returns a window to its tile | The float toggle runs `aerospace-place.py tile` or `float`, one `aerospace eval` each, so the other tiles move once. |
-| Bar: F/M badges, mode name, float chip, stable icons | AeroSpace drops minimized windows, so `changed` lists them for the bar when their app reports them minimized through Accessibility. Closed windows an app keeps alive are left out. |
+| Bar: F (floating), M (minimized) and Z (fullscreen) badges, mode name, float chip, stable icons | AeroSpace drops minimized windows, so `changed` lists them for the bar when their app reports them minimized through Accessibility. Closed windows an app keeps alive are left out. |
 | Reset layout (Hyper+D, service R) | Returns a stacked group to tiles and balances sizes, keeping the bsp tree. |
 
 `aerospace-poll.sh` lists the windows and running apps twice a second. When

@@ -34,8 +34,8 @@ local center_label = sbar.add("item", "center_app.label", {
   updates = true,
 })
 
--- Floating-window chip after the name, from yabai or AeroSpace; hidden for
--- tiled windows and when neither answers.
+-- Chip after the name for a floating or fullscreen (Cmd+F) window, from yabai or
+-- AeroSpace; hidden for tiled windows and when neither answers.
 local center_float = sbar.add("item", "center_app.float", {
   position = "center",
   display = "active",
@@ -86,21 +86,25 @@ end)
 -- A generation counter, not a busy flag: a query whose callback never came back
 -- (no output) left the flag set and froze the chip until the bar reloaded.
 -- The trailing echo makes sure there is always output.
-local float_generation, float_shown = 0, false
+local float_generation, float_shown = 0, nil
 local function update_float()
   float_generation = float_generation + 1
   local request = float_generation
   sbar.exec('export PATH="$PATH:/opt/homebrew/bin"; if pgrep -xq yabai; then '
-    .. 'yabai -m query --windows is-floating --window 2>/dev/null; '
-    .. 'else aerospace list-windows --focused --format "%{window-layout}" 2>/dev/null; fi; echo .',
+    .. 'yabai -m query --windows is-floating,has-fullscreen-zoom --window 2>/dev/null; '
+    .. 'else aerospace list-windows --focused --format "%{window-layout} %{window-is-fullscreen}" 2>/dev/null; fi; echo .',
     function(result)
       if request ~= float_generation then return end
       local text = type(result) == "string" and result or ""
       local floating = text:match('"is%-floating"%s*:%s*true') ~= nil
         or text:match("^%s*floating%s") ~= nil
-      if floating ~= float_shown then
-        float_shown = floating
-        center_float:set({ drawing = floating })
+      local fullscreen = text:match('"has%-fullscreen%-zoom"%s*:%s*true') ~= nil
+        or text:match("^%s*%S+ true%s") ~= nil
+      local chip = (fullscreen and "full") or (floating and "float") or nil
+      if chip ~= float_shown then
+        float_shown = chip
+        center_float:set(chip and { drawing = true, label = { string = chip },
+          background = { color = fullscreen and colors.mauve or colors.yellow } } or { drawing = false })
       end
     end)
 end

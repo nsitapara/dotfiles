@@ -33,10 +33,10 @@ while true; do
     front=$(lsappinfo info -only bundleid "$(lsappinfo front)" 2>/dev/null)
     case "$front" in *"$SKIP_FRONTMOST"*) continue ;; esac
     # The same refresh notices a window opening, closing, moving or changing
-    # layout: AeroSpace has no event for that. aerospace-place.py changed then
+    # layout or fullscreen: AeroSpace has no event for that. aerospace-place.py changed then
     # settles workspaces, returns unminimized windows and tells the bar.
     # Apps too: quitting an app whose only window is minimized changes no window.
-    windows=$(/opt/homebrew/bin/aerospace list-windows --all --format '%{window-id}|%{workspace}|%{app-name}|%{window-layout}' 2>/dev/null; /opt/homebrew/bin/aerospace list-apps --format '%{app-pid}' 2>/dev/null)
+    windows=$(/opt/homebrew/bin/aerospace list-windows --all --format '%{window-id}|%{workspace}|%{app-name}|%{window-layout}|%{window-is-fullscreen}' 2>/dev/null; /opt/homebrew/bin/aerospace list-apps --format '%{app-pid}' 2>/dev/null)
     if [ "$windows" != "${last_windows-}" ]; then
         last_windows=$windows
         # Give each workspace its split; remember workspaces for unminimize.

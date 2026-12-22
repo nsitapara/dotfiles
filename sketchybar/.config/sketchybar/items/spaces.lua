@@ -187,19 +187,21 @@ end)
 -- One query covers every workspace. AeroSpace drops minimized windows, so
 -- aerospace-place.py lists them for the bar as id|workspace|app|minimized.
 local space_window_observer = sbar.add("item", { drawing = false, updates = true })
-local ICONS_COMMAND = "aerospace list-windows --all --format '%{window-id}|%{workspace}|%{app-name}|%{window-layout}' 2>/dev/null; "
+local ICONS_COMMAND = "aerospace list-windows --all --format '%{window-id}|%{workspace}|%{app-name}|%{window-layout}|%{window-is-fullscreen}' 2>/dev/null; "
   .. 'cat "$HOME/.local/state/dotfiles-wm/aerospace-minimized.txt" 2>/dev/null'
 local function update_workspace_icons()
   sbar.exec(ICONS_COMMAND, function(result)
     if type(result) ~= "string" then return end
     local windows = {}
     for line in result:gmatch("[^\r\n]+") do
-      local id, space, app, layout = line:match("^(%d+)|([^|]*)|([^|]*)|([^|]*)$")
+      -- Minimized windows come from the file, without the last field.
+      local id, space, app, layout, fullscreen = line:match("^(%d+)|([^|]*)|([^|]*)|([^|]*)|?(.*)$")
       local index = tonumber(space)
       -- A hidden app (Cmd+H) is not on screen; the yabai bar left it out too.
       if id and index and app ~= "" and layout ~= "macos_native_window_of_hidden_app" then
         windows[#windows + 1] = { id = tonumber(id), space = index, app = app,
-          badge = (layout == "minimized" and "M") or (layout == "floating" and "F") or nil }
+          -- Z: fullscreen (Cmd+F), which covers the workspace's other windows.
+          badge = (layout == "minimized" and "M") or (fullscreen == "true" and "Z") or (layout == "floating" and "F") or nil }
       end
     end
     -- Window ids keep icon positions stable when focus or minimizing reorders the list.
