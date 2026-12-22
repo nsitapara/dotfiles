@@ -13,38 +13,48 @@ SPEC.loader.exec_module(place)
 
 class WalkInTests(unittest.TestCase):
     def test_toward(self):
-        # Frames are [x, y, w, h] in tree order; W is id 9. The monitor is 1200 x 900.
+        # Frames are [x, y, w, h]; W is id 9 on a 1200 x 900 monitor. AeroSpace lists
+        # windows by app name, so W's place among them says nothing.
         H, V = 'h_tiles', 'v_tiles'
-        row = {1: (H, [0, 0, 400, 900]), 9: (H, [0, 0, 0, 0]), 2: (H, [800, 0, 400, 900])}
+        left, middle, right = (H, [0, 0, 390, 900]), (H, [405, 0, 390, 900]), (H, [810, 0, 390, 900])
         cases = {
-            # name: (windows, cursor, direction)
-            'last in the row': ({1: row[1], 2: row[2], 9: row[9]}, (0, 0), 'left'),
-            'last in a column': ({1: (V, [0, 0, 1, 1]), 2: (V, [0, 0, 1, 1]), 9: (V, [0, 0, 1, 1])}, (0, 0), 'up'),
-            'first in the row': ({9: row[9], 1: row[1], 2: row[2]}, (0, 0), 'right'),
-            # The border was at 600: left of it the drop was on window 1, right of it on 2.
-            'dropped on the left window': (row, (500, 400), 'left'),
-            'dropped on the right window': (row, (700, 400), 'right'),
-            'cursor already elsewhere': (row, (5000, 400), 'left'),
-            # [1 | (W / 2 / 3)]
-            'first in a nested column': ({1: (H, [0, 0, 600, 900]), 9: (V, [0, 0, 0, 0]),
-                                          2: (V, [600, 300, 600, 300]), 3: (V, [600, 600, 600, 300])}, (0, 0), 'down'),
-            # [(1 / W / 2) | 3]
-            'middle of a nested column': ({1: (V, [0, 0, 600, 300]), 9: (V, [0, 0, 0, 0]),
-                                           2: (V, [0, 600, 600, 300]), 3: (H, [600, 0, 600, 900])}, (300, 500), 'down'),
-            # [1 | ((W | 2) / 3)]: 1 is taller, so it is outside W's row.
-            'first in a nested row': ({1: (H, [0, 0, 600, 900]), 9: (H, [0, 0, 0, 0]), 2: (H, [900, 0, 300, 450]),
-                                       3: (V, [600, 450, 600, 450])}, (610, 100), 'right'),
-            # [1 | (2 / 3) | W] and [W | (1 / 2) | 3]
-            'after a group': ({1: row[1], 2: (V, [0, 0, 1, 1]), 3: (V, [0, 0, 1, 1]), 9: row[9]}, (0, 0), 'left'),
-            'before a group': ({9: row[9], 1: (V, [0, 0, 1, 1]), 2: (V, [0, 0, 1, 1]), 3: row[2]}, (0, 0), 'right'),
-            'two windows stay side by side': ({1: row[1], 9: row[9]}, (0, 0), None),
+            # name: (other windows, W's layout, where it was dropped, first direction tried)
+            'not dragged': ({1: left, 2: middle}, H, None, 'left'),
+            'not dragged, in a column': ({1: (V, [0, 0, 1, 1]), 2: (V, [0, 0, 1, 1])}, V, None, 'up'),
+            'dropped at the left end': ({1: middle, 2: right}, H, (200, 400), 'right'),
+            'dropped at the right end': ({1: left, 2: middle}, H, (1000, 400), 'left'),
+            'dropped in the middle, near the left window': ({1: left, 2: right}, H, (450, 400), 'left'),
+            'dropped in the middle, near the right window': ({1: left, 2: right}, H, (750, 400), 'right'),
+            # Let go before AeroSpace made room: the others still fill the row.
+            'on the right half of the left window': ({1: (H, [0, 0, 592, 900]), 2: (H, [607, 0, 592, 900])}, H, (500, 400), 'left'),
+            'on the left half of the right window': ({1: (H, [0, 0, 592, 900]), 2: (H, [607, 0, 592, 900])}, H, (700, 400), 'right'),
+            # [1 | (W / 2 / 3)] and [1 | (2 / W / 3)], dropped near 3
+            'top of a column': ({1: (H, [0, 0, 592, 900]), 2: (V, [607, 305, 592, 290]), 3: (V, [607, 610, 592, 290])}, V, (900, 100), 'down'),
+            'inside a column': ({1: (H, [0, 0, 592, 900]), 2: (V, [607, 0, 592, 290]), 3: (V, [607, 610, 592, 290])}, V, (900, 550), 'down'),
         }
-        for name, (windows, cursor, expected) in cases.items():
-            with self.subTest(name):
-                with patch.object(place, 'tiled', return_value=[(id, layout) for id, (layout, _) in windows.items()]), \
-                        patch.object(place, 'mouse', return_value=(False, cursor)), \
-                        patch.object(place, 'frames', side_effect=lambda ids: {id: windows[id][1] for id in ids}):
-                    self.assertEqual(place.toward(9, '1'), expected)
+        for name, (others, layout, drop, expected) in cases.items():
+            for order in (sorted, lambda ids: sorted(ids, reverse=True)):
+                with self.subTest(name):
+                    windows = {**others, 9: (layout, None)}
+                    with patch.object(place, 'tiled', return_value=[(id, windows[id][0]) for id in order(windows)]), \
+                            patch.object(place, 'frames', side_effect=lambda ids: {id: windows[id][1] for id in ids}):
+                        directions = place.toward(9, '1', drop)
+                    self.assertEqual(directions[0], expected)
+                    self.assertEqual(len(set(directions)), 2)  # the other side if there is nothing there
+        with patch.object(place, 'tiled', return_value=[(1, H), (9, H)]):
+            self.assertEqual(place.toward(9, '1', (0, 0)), [])  # a pair stays side by side
+
+    def test_tries_the_other_side_when_nothing_is_there(self):
+        import subprocess
+        joins = []
+        def aerospace(*args):
+            joins.append(args[-1])
+            if args[-1] == 'left':
+                raise subprocess.CalledProcessError(2, args)
+        tiled = lambda ws: [(1, 'v_tiles' if 'right' in joins else 'h_tiles'), (2, 'h_tiles'), (9, 'h_tiles')]
+        with patch.object(place, 'tiled', side_effect=tiled), patch.object(place, 'aerospace', side_effect=aerospace):
+            place.walk_in(9, '1')
+        self.assertEqual(joins, ['left', 'right'])
 
     def test_joins_until_a_window_is_split(self):
         # [1 | (2 / 3) | W] -> [1 | (2 / 3 / W)] -> [1 | (2 / (3 | W))]
@@ -130,7 +140,7 @@ class SettleTests(unittest.TestCase):
         H, V = 'h_tiles', 'v_tiles'
         pair = {'layouts': {1: H, 2: H}, 'root': H}
         cases = {
-            'squeezed into the row': ([1, 2, 9], pair, False, [(9, '1')]),
+            'squeezed into the row': ([1, 2, 9], pair, False, [(9, '1', None)]),
             # The callback or Cmd+Shift+number already split window 2.
             'already split a window': ([1, 2, 9], {'layouts': {1: H, 2: V}, 'root': H}, False, []),
             'second window': ([1, 9], {'layouts': {1: H}, 'root': H}, False, []),

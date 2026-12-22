@@ -12,8 +12,9 @@ workspace held only that one window. This script does the rest:
   aerospace-place.py changed              after any window change (aerospace-poll.sh):
                                            settle, and remember every window's workspace
   aerospace-place.py settle                give every workspace its split (below)
-  aerospace-place.py watch                 settle as soon as a window dragged to another
-                                           monitor is dropped (started by aerospace-poll.sh)
+  aerospace-place.py watch                 settle at once when a window is dropped on another
+                                           monitor or the focus changes, as it does when one
+                                           closes (started by aerospace-poll.sh)
   aerospace-place.py send WS [--follow]    move the focused window to WS
   aerospace-place.py tile ID               a window just switched from floating to
                                            tiled: walk it into its bsp spot
@@ -39,6 +40,7 @@ equal part; settle notices that it split nothing and joins it with that window
 once the mouse button is up. Not sooner: while dragged it trades places with
 every window it passes over, which would leave the wrong pair joined.
 """
+import atexit
 from contextlib import contextmanager
 import ctypes
 import fcntl
@@ -46,6 +48,8 @@ from functools import lru_cache
 import json
 import os
 from pathlib import Path
+import select
+import signal
 import subprocess
 import sys
 import time
@@ -68,7 +72,8 @@ def aerospace(*args):
 
 
 def tiled(workspace, layouts=TOWARD):
-    """Tiled windows of the workspace, in tree order: [(id, layout)]."""
+    """Tiled windows of the workspace: [(id, layout)]. Sorted by app name, not by
+    where they are; AeroSpace doesn't tell the tree order."""
     rows = json.loads(aerospace('list-windows', '--workspace', workspace, '--json',
                                 '--format', '%{window-id} %{window-layout}'))
     return [(r['window-id'], r['window-layout']) for r in rows if r['window-layout'] in layouts]
@@ -81,11 +86,18 @@ def jxa(script):
 
 
 def frames(ids):
-    rows = jxa('ObjC.import("CoreGraphics");'
-               'var r = ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo(0, 0)));'
-               'JSON.stringify(r.map(function (w) { var b = w.kCGWindowBounds;'
-               ' return [w.kCGWindowNumber, b.X, b.Y, b.Width, b.Height]; }));')
-    return {row[0]: row[1:] for row in rows if row[0] in ids}
+    """Window id -> [x, y, width, height], from WindowServer."""
+    cg = quartz()
+    number_key, bounds_key = (ctypes.c_void_p.in_dll(cg, key) for key in ('kCGWindowNumber', 'kCGWindowBounds'))
+    rows, found = cg.CGWindowListCopyWindowInfo(0, 0), {}
+    for i in range(cg.CFArrayGetCount(rows)):
+        row, id, b = cg.CFArrayGetValueAtIndex(rows, i), ctypes.c_int64(), Rect()
+        cg.CFNumberGetValue(cg.CFDictionaryGetValue(row, number_key), 4, ctypes.byref(id))  # kCFNumberSInt64Type
+        if id.value in ids:
+            cg.CGRectMakeWithDictionaryRepresentation(cg.CFDictionaryGetValue(row, bounds_key), ctypes.byref(b))
+            found[id.value] = [b.x, b.y, b.width, b.height]
+    cg.CFRelease(rows)
+    return found
 
 
 def screen_shapes():
@@ -100,6 +112,10 @@ class Point(ctypes.Structure):
     _fields_ = [('x', ctypes.c_double), ('y', ctypes.c_double)]
 
 
+class Rect(ctypes.Structure):
+    _fields_ = [(name, ctypes.c_double) for name in ('x', 'y', 'width', 'height')]
+
+
 @lru_cache(None)
 def quartz():
     cg = ctypes.CDLL('/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices')
@@ -109,6 +125,15 @@ def quartz():
     cg.CGEventGetLocation.argtypes, cg.CGEventGetLocation.restype = [ctypes.c_void_p], Point
     cg.CGGetDisplaysWithPoint.argtypes = [Point, ctypes.c_uint32, ctypes.POINTER(ctypes.c_uint32),
                                           ctypes.POINTER(ctypes.c_uint32)]
+    cg.CGWindowListCopyWindowInfo.argtypes = [ctypes.c_uint32, ctypes.c_uint32]
+    cg.CGRectMakeWithDictionaryRepresentation.argtypes = [ctypes.c_void_p, ctypes.POINTER(Rect)]
+    cg.CGRectMakeWithDictionaryRepresentation.restype = ctypes.c_bool
+    cg.CFArrayGetCount.argtypes, cg.CFArrayGetCount.restype = [ctypes.c_void_p], ctypes.c_long
+    cg.CFArrayGetValueAtIndex.argtypes = [ctypes.c_void_p, ctypes.c_long]
+    cg.CFDictionaryGetValue.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+    for copy in (cg.CGWindowListCopyWindowInfo, cg.CFArrayGetValueAtIndex, cg.CFDictionaryGetValue):
+        copy.restype = ctypes.c_void_p
+    cg.CFNumberGetValue.argtypes = [ctypes.c_void_p, ctypes.c_long, ctypes.c_void_p]
     cg.CFRelease.argtypes = [ctypes.c_void_p]
     return cg
 
@@ -128,35 +153,27 @@ def display_at(point):
     return display.value if count.value else None
 
 
-def toward(window_id, workspace):
-    """Direction of the window that WINDOW_ID should split, or None."""
-    order = tiled(workspace)
-    ids = [id for id, _ in order]
-    if window_id not in ids or len(ids) < 3:
-        return None  # Two windows are side by side already.
-    i, layout = ids.index(window_id), dict(order)[window_id]
+def toward(window_id, workspace, drop):
+    """Directions to try, best first, to reach the window that WINDOW_ID should split.
+
+    DROP is where the mouse let go of it; None when it wasn't dragged, and then it
+    is the last one of its row or column."""
+    layouts = dict(tiled(workspace))
+    if window_id not in layouts or len(layouts) < 3:
+        return []  # Two windows are side by side already.
+    layout = layouts.pop(window_id)
     back = TOWARD[layout]
-    # Its neighbours in the row (or column) it landed in have the same layout.
-    before = ids[i - 1] if i and order[i - 1][1] == layout else None
-    after = ids[i + 1] if i + 1 < len(ids) and order[i + 1][1] == layout else None
-    if before is None and after is None:
-        return back if i else AWAY[back]  # Next to a group; go into it.
-    if before is None or after is None:
-        return back if after is None else AWAY[back]
-    # Dropped between two: split the one the cursor is nearer to.
-    _, cursor = mouse()
-    f = frames({before, after})
-    if len(f) < 2:
-        return back
-    along, across = (0, 1) if layout == 'h_tiles' else (1, 0)
-    a, b = f[before], f[after]
-    if abs(a[across + 2] - b[across + 2]) > 4:
-        # Not the same row: the bigger one is outside the group this landed in.
-        return back if a[across + 2] < b[across + 2] else AWAY[back]
-    # Before this one made room for itself, their border was here.
-    low, high = a[along], b[along] + b[along + 2]
-    border = low + (high - low) * a[along + 2] / (a[along + 2] + b[along + 2])
-    return AWAY[back] if border < cursor[along] <= high else back
+    if drop:
+        along, across = (0, 1) if layout == 'h_tiles' else (1, 0)
+        # The windows of the row (or column) it landed in have the same layout. It
+        # holds a place of its own there, so the cursor is beside the others.
+        row = [f for f in frames({id for id, other in layouts.items() if other == layout}).values()
+               if f[across] - 20 <= drop[across] <= f[across] + f[across + 2] + 20]
+        if row:
+            nearest = min(row, key=lambda f: max(f[along] - drop[along], drop[along] - f[along] - f[along + 2], 0))
+            if drop[along] < nearest[along] + nearest[along + 2] / 2:
+                return [AWAY[back], back]
+    return [back, AWAY[back]]
 
 
 @contextmanager
@@ -176,10 +193,10 @@ def default_splits():
             for m in monitors}
 
 
-def settle():
+def settle(drop=None):
     """Give every workspace its split; call with the tree lock held.
 
-    True when a window is still being dragged in: call again once it is dropped."""
+    DROP is where a dragged window was just dropped. True when a window is still being dragged in: call again once it is dropped."""
     dragging = False
     remembered = load_json(SPLITS)
     # Windows and root in one answer, so a change in between can't look like a toggle.
@@ -207,7 +224,7 @@ def settle():
                 dragging = True
                 splits[workspace] = entry
                 continue
-            walk_in(int(arrivals[workspace]), workspace)
+            walk_in(int(arrivals[workspace]), workspace, drop)
             layouts = {str(id): layout for id, layout in tiled(workspace, TILED)}
         want = root
         if entry and entry['layouts'].keys() == layouts.keys() and entry.get('root') == root \
@@ -220,9 +237,11 @@ def settle():
             if entry and entry.get('root') in TOWARD and entry['root'] != root:
                 split = root
         else:
-            if not split:
+            if split or (entry and layouts and entry.get('root') in TOWARD and entry.get('monitor') == row['monitor-id']):
+                want = split or entry['root']
+            else:
                 defaults = defaults if defaults is not None else default_splits()
-            want = split or defaults.get(row['monitor-id'], 'h_tiles')
+                want = defaults.get(row['monitor-id'], 'h_tiles')
             if root != want:
                 aerospace('layout', '--workspace', workspace, '--root', want)
                 layouts = {str(id): layout for id, layout in tiled(workspace, TILED)}
@@ -245,17 +264,18 @@ def unsplit_arrival(before, now):
     return id
 
 
-def walk_in(window_id, workspace):
+def walk_in(window_id, workspace, drop=None):
     """Join a window that split nothing into its bsp spot."""
     for _ in range(len(tiled(workspace))):
         before = dict(tiled(workspace))
-        direction = toward(window_id, workspace)
-        if not direction:
+        for direction in toward(window_id, workspace, drop):
+            try:
+                aerospace('join-with', '--window-id', window_id, direction)
+                break
+            except subprocess.CalledProcessError:
+                pass  # Nothing on that side.
+        else:
             return
-        try:
-            aerospace('join-with', '--window-id', window_id, direction)
-        except subprocess.CalledProcessError:
-            return  # Nothing there after all, or the window just closed.
         now = dict(tiled(workspace))
         # Joining a window splits it, which turns its layout. Joining a group only
         # moves this one into the group, so go on there.
@@ -309,10 +329,12 @@ def changed():
         dragging = changed_locked()
     if dragging:
         give_up = time.time() + 30
-        while mouse()[0] and time.time() < give_up:
+        down, at = mouse()
+        while down and time.time() < give_up:
             time.sleep(0.05)
+            down, at = mouse()
         with tree_lock():
-            settle()
+            settle(at)
 
 
 def changed_locked():
@@ -394,26 +416,61 @@ def restore(window_id, home, layout):
         walk_in(window_id, home)
 
 
-def watch():
-    """Settle right after a drag to another monitor ends; the poller would be up to a second late.
+def hold_splits(at):
+    """Put back the split a workspace loses when a window is dragged out of it,
+    in one quick command, so the two left behind aren't seen stacked. AT is the
+    cursor; returns where it was last with the button down."""
+    visible = aerospace('list-workspaces', '--monitor', 'all', '--visible').split()
+    held = [f"layout --workspace {name} --root {entry['root']}" for name, entry in load_json(SPLITS).items()
+            if name in visible and len(entry.get('layouts', ())) > 1 and entry.get('root') in TOWARD]
+    held = '; '.join(held)
+    until = time.monotonic() + 0.4
+    while held and time.monotonic() < until:
+        aerospace('eval', held)
+        down, now = mouse()
+        if not down:
+            break
+        at = now
+    return at
 
-    Reads the button and cursor only, so it costs the dragged app nothing."""
-    display, crossed, parent = None, False, os.getppid()
+
+def watch():
+    """Settle the moment something happens; the poller would be up to a second late.
+
+    Between events it only reads the mouse button and cursor, which costs no app anything."""
+    display, crossed, parent, events = None, False, os.getppid(), None
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit())
+    atexit.register(lambda: events and events.kill())
     while os.getppid() == parent:  # aerospace-poll.sh is gone otherwise
+        if events is None:
+            events = subprocess.Popen([AEROSPACE, 'subscribe', '--no-send-initial', 'focus-changed'],
+                                      stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
         down, at = mouse()
-        if down:
-            here = display_at(at)
-            crossed = crossed or (display is not None and here != display)
-            display = here
-        else:
-            if crossed:
-                try:
+        try:
+            if down:
+                here = display_at(at)
+                if display is not None and here != display:
+                    crossed = True
                     with tree_lock():
-                        settle()
-                except (subprocess.CalledProcessError, ValueError, KeyError, OSError) as error:
-                    print('aerospace-place watch:', error, file=sys.stderr, flush=True)
-            display, crossed = None, False
-        time.sleep(0.03 if down else 0.06)
+                        at = hold_splits(at)
+                display, last = here, at
+            elif crossed:
+                crossed = False
+                with tree_lock():
+                    settle(last)
+            if not down:
+                display = None
+            # A closed or moved window hands the focus on.
+            if select.select([events.stdout], [], [], 0.02 if down else 0.05)[0]:
+                if not os.read(events.stdout.fileno(), 65536):
+                    events.wait()  # AeroSpace stopped or is restarting.
+                    events = None
+                    time.sleep(2)
+                    continue
+                with tree_lock():
+                    settle()
+        except (subprocess.CalledProcessError, ValueError, KeyError, OSError) as error:
+            print('aerospace-place watch:', error, file=sys.stderr, flush=True)
 
 
 def main(argv):
