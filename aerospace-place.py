@@ -16,9 +16,11 @@ workspace held only that one window. This script does the rest:
                                            monitor, and settle at once when the focus changes,
                                            as it does when one closes (started by
                                            aerospace-poll.sh)
-  aerospace-place.py send WS [--follow]    move the focused window to WS
-  aerospace-place.py tile ID               a window just switched from floating to
-                                           tiled: walk it into its bsp spot
+  aerospace-place.py send WS [--follow]    move the focused window to workspace WS, prev or next
+  aerospace-place.py send --monitor next|prev [--follow]
+                                           move it to the next monitor
+  aerospace-place.py tile|float ID         make a floating window tiled, in its bsp spot, or
+                                           a tiled one floating
 
 AeroSpace forgets a minimized window and treats it as new when it comes back,
 putting it on the focused workspace. yabai (macOS Spaces) kept it on its own
@@ -33,11 +35,11 @@ tells the two apart by the windows: same windows in another split means you
 turned it, so it is remembered until the workspace empties; other windows means
 AeroSpace did, so the remembered split is put back.
 
-A moved window lands at the end of the target workspace instead of next to a
-window, so it is joined step by step into the smallest corner until it splits
-the last window, as if it had opened there. A window dragged in from another
-monitor lands in the row or column of the window under the cursor, as a third equal part.
-watch puts it in its place as it crosses over, while it is still held, so nothing
+A window moved with the keyboard lands at the end of the target workspace instead
+of next to a window. AeroSpace draws once per command, however many steps it has,
+so the move, SPLIT_IN and keep_split go out as one: only the result is seen.
+A window dragged in from another monitor lands in the row or column of the window
+under the cursor, as a third equal part. watch puts it in its place as it crosses over, while it is still held, so nothing
 moves when it is dropped; settle does the same for any arrival that split nothing.
 """
 import atexit
@@ -68,8 +70,45 @@ TREE_LOCK = Path.home() / '.local/state/dotfiles-wm/aerospace-tree.lock'
 FORGET_AFTER = 24 * 3600  # a window minimized longer than this opens where you are
 
 
-def aerospace(*args):
-    return subprocess.run([AEROSPACE, *map(str, args)], capture_output=True, text=True, check=True).stdout
+def split_in():
+    """Commands that let a window split a neighbour, as a new one would.
+
+    The window is AEROSPACE_WINDOW_ID and sits at the end of the workspace or after
+    another window. Joining a window splits it. Joining a group only moves this one
+    into the group, beside the window used last there, so join again: that one, or
+    the next if this came first. In a pair the second join changes nothing. Alone
+    with one window the pair must not turn, and resizing by 0 fails only then."""
+    layouts = {'h_tiles': 'width', 'v_tiles': 'height'}
+    cases = []
+    for root, size in layouts.items():
+        back, other = TOWARD[root], opposite(root)
+        cases.append(f'test %{{window-parent-container-layout}} = {root} && ('
+                     f'join-with {back} && (resize {size} +0 || layout {root}); '
+                     f'test %{{window-layout}} = {other} && join-with {TOWARD[other]} || join-with {AWAY[back]}; true)')
+    return ' || '.join(cases) + ' || true'
+
+
+def keep_split(left, root):
+    """Commands that keep a workspace's split when a window goes; LEFT is {id: layout} of the rest.
+
+    With the full-height window gone a single group remains, and AeroSpace makes that
+    the workspace. Turning the group first keeps the split. Resizing by 0 fails only
+    for a window directly in a group that is alone, so nothing else is touched."""
+    if root not in TOWARD or len(left) < 2:
+        return []
+    size = 'width' if root == 'h_tiles' else 'height'
+    return [f'(resize --window-id {id} {size} +0 || layout --window-id {id} {root})'
+            for id, layout in left.items() if layout == opposite(root)]
+
+
+def opposite(root):
+    return 'v_tiles' if root == 'h_tiles' else 'h_tiles'
+
+
+def aerospace(*args, window=None):
+    """Run a command; WINDOW is the one its steps are about, unless they name another."""
+    env = {**os.environ, 'AEROSPACE_WINDOW_ID': str(window)} if window else None
+    return subprocess.run([AEROSPACE, *map(str, args)], capture_output=True, text=True, check=True, env=env).stdout
 
 
 def tiled(workspace, layouts=TOWARD):
@@ -279,33 +318,39 @@ def walk_in(window_id, workspace, drop=None):
             return
 
 
-def send(workspace, follow):
-    focused = json.loads(aerospace('list-windows', '--focused', '--json',
-                                   '--format', '%{window-id} %{workspace} %{window-layout}'))
+def send(target, follow, monitor=False):
+    """Move the focused window to workspace TARGET, or to the prev or next workspace or monitor."""
+    focused = json.loads(aerospace('list-windows', '--focused', '--json', '--format', '%{window-id} %{workspace}'))
     if not focused:
         return
-    window_id, source = focused[0]['window-id'], focused[0]['workspace']
-    if source == workspace:
+    id, source = focused[0]['window-id'], focused[0]['workspace']
+    if monitor:
+        if len(json.loads(aerospace('list-monitors', '--json', '--format', '%{monitor-id}'))) < 2:
+            return
+        move = 'move-node-to-monitor --wrap-around'
+    elif target == source:
         return
-    floating = focused[0]['window-layout'] not in TOWARD
-    # WORKSPACE may be prev or next; AeroSpace resolves those, so read where it went.
-    # AeroSpace refuses --window-id with prev/next; those act on the focused window, which this is.
-    target = ['--no-stdin'] if workspace in ('prev', 'next') else ['--window-id', window_id]
-    aerospace('move-node-to-workspace', *target, *(['--focus-follows-window'] if follow else []), workspace)
-    moved = json.loads(aerospace('list-windows', '--all', '--json', '--format', '%{window-id} %{workspace}'))
-    workspace = next((w['workspace'] for w in moved if w['window-id'] == window_id), source)
-    if workspace == source or floating:
-        return
-    walk_in(window_id, workspace)
+    else:
+        move = 'move-node-to-workspace' + (' --no-stdin' if target in ('prev', 'next') else '')
+    move += (' --focus-follows-window ' if follow else ' ') + target
+    aerospace('eval', f"{move} && ({'; '.join([split_in(), *leaving(id)])})", window=id)
+
+
+def leaving(window_id):
+    """keep_split for the workspace WINDOW_ID is about to leave."""
+    rows = json.loads(aerospace('list-windows', '--all', '--json', '--format', '%{window-id} %{workspace} '
+                                '%{window-layout} %{workspace-root-container-layout}'))
+    source = next(row for row in rows if row['window-id'] == window_id)
+    if source['window-layout'] not in TILED:
+        return []
+    left = {row['window-id']: row['window-layout'] for row in rows
+            if row['workspace'] == source['workspace'] and row['window-layout'] in TILED and row['window-id'] != window_id}
+    return keep_split(left, source['workspace-root-container-layout'])
 
 
 def tile(window_id):
-    """AeroSpace adds a window that stops floating at the end of the workspace,
-    like a moved one (no on-window-detected), so walk it in the same way."""
-    rows = json.loads(aerospace('list-windows', '--all', '--json', '--format', '%{window-id} %{workspace} %{window-layout}'))
-    row = next((r for r in rows if r['window-id'] == window_id), None)
-    if row and row['window-layout'] in TOWARD:
-        walk_in(window_id, row['workspace'])
+    """Make a floating window tiled, in its bsp spot."""
+    aerospace('eval', f'layout tiling && ({split_in()})', window=window_id)
 
 
 def load_json(path):
@@ -350,7 +395,7 @@ def changed_locked():
     # workspace gets its split before the next window can arrive.
     with tree_lock():
         for row, home in returned:
-            restore(row['window-id'], home, row['window-layout'])
+            restore(row['window-id'], home)
         settle()
     # A vanished window is minimized only if its app reports a minimized window for
     # it. Apps such as GitHub Desktop or Spotify keep a closed window alive in
@@ -394,13 +439,14 @@ def write_atomically(path, text):
     os.replace(temp, path)
 
 
-def restore(window_id, home, layout):
+def float_(window_id):
+    """Make a tiled window floating; the others close up without turning."""
+    aerospace('eval', '; '.join(['layout floating', *leaving(window_id), 'true']), window=window_id)
+
+
+def restore(window_id, home):
     """Put a window back from minimize on its own workspace and follow it, as macOS did."""
-    aerospace('move-node-to-workspace', '--window-id', window_id, home)
-    aerospace('workspace', home)
-    aerospace('focus', '--window-id', window_id)
-    if layout in TOWARD:
-        walk_in(window_id, home)
+    aerospace('eval', f'move-node-to-workspace --focus-follows-window {home} && ({split_in()})', window=window_id)
 
 
 def hold_splits(at):
@@ -428,7 +474,7 @@ def pick_up(at, window=None, source=None):
     for row in json.loads(aerospace('list-windows', '--all', '--json', '--format', '%{window-id} %{workspace} '
                                     '%{workspace-is-visible} %{window-layout} %{workspace-root-container-layout}')):
         if row['workspace-is-visible'] and row['window-layout'] in TOWARD:
-            shown.setdefault(row['workspace'], []).append(row['window-id'])
+            shown.setdefault(row['workspace'], {})[row['window-id']] = row['window-layout']
             roots[row['workspace']] = row['workspace-root-container-layout']
     f = frames({id for ids in shown.values() for id in ids})
     if window:
@@ -483,19 +529,40 @@ def carry(drag, display, at):
     held = {'window': id, 'workspace': target, 'others': others, 'root': roots[target], 'display': display,
             'along': along, 'border': ends[0] + (ends[1] - ends[0]) * a / (a + b)}
     held['second'] = at[along] >= held['border']
-    commands = [f'move-node-to-workspace --window-id {id} --focus-follows-window {target}']
-    if len(others) < 3:
-        commands += place_among(id, target, others, held['root'], held['second'])
-    left = [i for i in drag['shown'].get(source, ()) if i != id]
-    keep = f'layout --workspace {source} --root {roots.get(source)}'
-    if len(left) > 1 and roots.get(source) in TOWARD:
-        commands += ([f'flatten-workspace-tree --workspace {source}'] if len(left) == 2 else []) + [keep]
-    aerospace('eval', '; '.join(commands + ['true']))
-    if len(left) > 2 and roots.get(source) in TOWARD:
-        aerospace(*keep.split())  # AeroSpace turns a bigger tree only after the command.
+    left = {i: layout for i, layout in drag['shown'].get(source, {}).items() if i != id}
+    keep = keep_split(left, roots.get(source))
     if len(others) > 2:
-        walk_in(id, target, at)
+        split_under(id, target, drag['shown'][target], f, at, keep)
+        return held
+    aerospace('eval', '; '.join([f'move-node-to-workspace --window-id {id} --focus-follows-window {target}',
+                                 *place_among(id, target, others, held['root'], held['second']), *keep, 'true']))
     return held
+
+
+def split_under(window_id, workspace, layouts, f, at, keep):
+    """Split the window under the cursor in a workspace of three or more.
+
+    Only AeroSpace can put the dragged window next to one in the middle, which it
+    does within a few milliseconds; joining it there right away needs no list of
+    windows first, so the extra column is not left standing."""
+    under = next((i for i in layouts if i != window_id and i in f and f[i][0] <= at[0] <= f[i][0] + f[i][2]
+                  and f[i][1] <= at[1] <= f[i][1] + f[i][3]), None)
+    if under:
+        along = AXES[layouts[under]][0]
+        back = TOWARD[layouts[under]]
+        direction = back if at[along] >= f[under][along] + f[under][along + 2] / 2 else AWAY[back]
+        join = f'test %{{workspace}} = {workspace} && join-with {direction}'
+        until = time.monotonic() + 0.15
+        while time.monotonic() < until:
+            try:
+                aerospace('eval', join + ''.join(' && ' + step for step in keep), window=window_id)
+                return
+            except subprocess.CalledProcessError:
+                pass  # Not there yet.
+    # Let go over a gap, or AeroSpace missed it: split the window used last there.
+    aerospace('eval', f"move-node-to-workspace --focus-follows-window --fail-if-noop {workspace} && ({split_in()}); "
+              + '; '.join([*keep, 'true']), window=window_id)
+    walk_in(window_id, workspace, at)
 
 
 def follow(held, at):
@@ -517,7 +584,8 @@ def watch():
     parent, events = os.getppid(), None
     pressed = display = drag = held = None  # where the button went down; the monitor; what is dragged
     crossed = False
-    signal.signal(signal.SIGTERM, lambda *_: sys.exit())
+    # Once: aerospace-poll.sh and launchd both send it.
+    signal.signal(signal.SIGTERM, lambda *_: (signal.signal(signal.SIGTERM, signal.SIG_IGN), sys.exit()))
     atexit.register(lambda: events and events.kill())
     while os.getppid() == parent:  # aerospace-poll.sh is gone otherwise
         if events is None:
@@ -564,13 +632,15 @@ def watch():
 
 
 def main(argv):
-    if argv[:1] == ['send'] and len(argv) in (2, 3) and argv[2:] in ([], ['--follow']):
+    follow = argv[-1:] == ['--follow']
+    where = argv[1:-1] if follow else argv[1:]
+    if argv[:1] == ['send'] and (len(where) == 1 or where in (['--monitor', 'next'], ['--monitor', 'prev'])):
         with tree_lock():
-            send(argv[1], argv[2:] == ['--follow'])
+            send(where[-1], follow, monitor=len(where) == 2)
             settle()
-    elif argv[:1] == ['tile'] and len(argv) == 2 and argv[1].isdigit():
+    elif argv[:1] in (['tile'], ['float']) and len(argv) == 2 and argv[1].isdigit():
         with tree_lock():
-            tile(int(argv[1]))
+            (tile if argv[0] == 'tile' else float_)(int(argv[1]))
             settle()
     elif argv == ['settle']:
         with tree_lock():
@@ -580,7 +650,7 @@ def main(argv):
     elif argv == ['changed']:
         changed()
     else:
-        sys.exit('Usage: aerospace-place.py settle | changed | watch | tile ID | send WORKSPACE|prev|next [--follow]')
+        sys.exit('Usage: aerospace-place.py settle | changed | watch | tile|float ID | send WORKSPACE|prev|next|--monitor next|prev [--follow]')
 
 
 if __name__ == '__main__':

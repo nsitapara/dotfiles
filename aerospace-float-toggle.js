@@ -20,9 +20,9 @@ function restoreFrame(saved, area, scale) {
 function run() {
     ObjC.import('Cocoa');
     ObjC.import('CoreGraphics');
-    function command(args) {
+    function command(args, path) {
         const task = $.NSTask.alloc.init, out = $.NSPipe.pipe, err = $.NSPipe.pipe;
-        task.launchPath = '/opt/homebrew/bin/aerospace';
+        task.launchPath = path || '/opt/homebrew/bin/aerospace';
         task.arguments = args;
         task.standardOutput = out; task.standardError = err;
         task.launch;
@@ -34,6 +34,8 @@ function run() {
         }
         return $.NSString.alloc.initWithDataEncoding(data, $.NSUTF8StringEncoding).js;
     }
+    // In one step with what it does to the other tiles, so they move once.
+    const place = action => command([$.NSHomeDirectory().js + '/dotfiles/aerospace-place.py', action, String(id)], '/usr/bin/python3');
     const rows = JSON.parse(command(['list-windows', '--focused', '--json', '--format',
         '%{window-id} %{window-layout} %{app-pid} %{window-is-fullscreen}']));
     if (!rows.length) return;
@@ -99,11 +101,11 @@ function run() {
         if (!$(JSON.stringify(cache)).writeToFileAtomicallyEncodingError(path, true, $.NSUTF8StringEncoding, null)) {
             throw Error('Could not save floating window position');
         }
-        command(['layout', '--window-id', String(id), 'tiling']);
+        place('tile');
     } else {
         const frame = restoreFrame(cache[key], area, 0.8);
         accessibilityWindow();  // confirm the window before changing anything
-        command(['layout', '--window-id', String(id), 'floating']);
+        place('float');
         // System Events' handle goes stale once AeroSpace floats the window
         // ("Can't get object"), so look the window up again to place it.
         const win = accessibilityWindow();

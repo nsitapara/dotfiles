@@ -167,13 +167,14 @@ class CarryTests(unittest.TestCase):
             'over the left of two': ({2: right, 1: left}, [5], 1500, [1, 2], False, ['join-with --window-id 9 left']),
             'over the right of two': ({2: right, 1: left}, [5], 2000, [1, 2], True, ['join-with --window-id 9 left']),
             'beside a single window': ({1: full}, [5], 1300, [1], False, []),
-            'a pair is left behind': ({1: full}, [5, 6], 2000, [1], True, ['flatten-workspace-tree --workspace 3',
-                                                                           'layout --workspace 3 --root h_tiles']),
+            'a stacked pair is left behind': ({1: full}, [5, 6], 2000, [1], True,
+                                              ['(resize --window-id 5 width +0 || layout --window-id 5 h_tiles)',
+                                               '(resize --window-id 6 width +0 || layout --window-id 6 h_tiles)']),
         }
         for name, (there, stay, x, others, second, held) in cases.items():
             with self.subTest(name):
                 evals = []
-                drag = {'window': 9, 'source': '3', 'shown': {'3': [*stay, 9], '4': list(there)},
+                drag = {'window': 9, 'source': '3', 'shown': {'3': {**dict.fromkeys(stay, 'v_tiles'), 9: 'h_tiles'}, '4': dict.fromkeys(there, 'h_tiles')},
                         'roots': {'3': 'h_tiles', '4': 'h_tiles'},
                         'frames': {**there, 9: [0, 0, 400, 900], 5: [400, 0, 400, 900], 6: [800, 0, 400, 900]}}
                 with patch.object(place, 'aerospace', side_effect=lambda *args: evals.append(args)), \
@@ -186,11 +187,56 @@ class CarryTests(unittest.TestCase):
                 for command in held:
                     self.assertIn(command, commands)
 
+    def test_splits_the_window_under_the_cursor_among_three(self):
+        import subprocess
+        # [1 | (2 / 3)] on workspace 4; dropped on the top half of 3. AeroSpace takes a moment to bring W over.
+        layouts = {1: 'h_tiles', 2: 'v_tiles', 3: 'v_tiles'}
+        f = {1: [0, 0, 600, 900], 2: [600, 0, 600, 450], 3: [600, 450, 600, 450]}
+        evals = []
+        def aerospace(*args, window=None):
+            evals.append((args[1], window))
+            if len(evals) < 3:
+                raise subprocess.CalledProcessError(1, args)
+        with patch.object(place, 'aerospace', side_effect=aerospace):
+            place.split_under(9, '4', layouts, f, (900, 500), ['KEEP'])
+        self.assertEqual(evals, [('test %{workspace} = 4 && join-with down && KEEP', 9)] * 3)
+
     def test_carry_leaves_an_empty_monitor_to_aerospace(self):
-        drag = {'window': 9, 'source': '3', 'shown': {'3': [5, 9]}, 'roots': {'3': 'h_tiles'},
+        drag = {'window': 9, 'source': '3', 'shown': {'3': {5: 'h_tiles', 9: 'h_tiles'}}, 'roots': {'3': 'h_tiles'},
                 'frames': {5: [0, 0, 1, 1], 9: [0, 0, 1, 1]}}
         with patch.object(place, 'aerospace', side_effect=AssertionError), patch.object(place, 'display_at', return_value=1):
             self.assertIsNone(place.carry(drag, 2, (0, 0)))
+
+
+class SendTests(unittest.TestCase):
+    def test_send_is_one_command(self):
+        import json
+        rows = [{'window-id': id, 'workspace': '1', 'window-layout': layout, 'workspace-root-container-layout': 'h_tiles'}
+                for id, layout in ((9, 'h_tiles'), (5, 'v_tiles'), (6, 'v_tiles'))]
+        cases = {
+            'to a workspace': (('4', True), 'move-node-to-workspace --focus-follows-window 4 && ('),
+            'without following': (('4', False), 'move-node-to-workspace 4 && ('),
+            'to the next workspace': (('next', True), 'move-node-to-workspace --no-stdin --focus-follows-window next && ('),
+            'to the next monitor': (('next', True, True), 'move-node-to-monitor --wrap-around --focus-follows-window next && ('),
+            'to the workspace it is on': (('1', True), None),
+        }
+        for name, (args, expected) in cases.items():
+            with self.subTest(name):
+                evals = []
+                def aerospace(*args, window=None):
+                    if args[0] == 'eval':
+                        evals.append((args[1], window))
+                    if args[0] == 'list-monitors':
+                        return '[{}, {}]'
+                    return json.dumps(rows[:1] if '--focused' in args else rows)
+                with patch.object(place, 'aerospace', side_effect=aerospace):
+                    place.send(*args)
+                self.assertEqual(len(evals), 1 if expected else 0)
+                if expected:
+                    command, window = evals[0]
+                    self.assertEqual(window, 9)
+                    self.assertTrue(command.startswith(expected), command)
+                    self.assertIn('(resize --window-id 5 width +0 || layout --window-id 5 h_tiles)', command)
 
 
 class RestoreTests(unittest.TestCase):
@@ -216,7 +262,7 @@ class RestoreTests(unittest.TestCase):
                         patch.object(place, 'MINIMIZED', Path(tmp) / 'minimized.txt'), \
                         patch.object(place.subprocess, 'run'), \
                         patch.object(place, 'aerospace', return_value=rows), \
-                        patch.object(place, 'restore', side_effect=lambda id, home, layout: restored.append((str(id), home))):
+                        patch.object(place, 'restore', side_effect=lambda id, home: restored.append((str(id), home))):
                     place.changed()
                 self.assertEqual(restored, expected)
                 saved = json.loads(path.read_text())['5']

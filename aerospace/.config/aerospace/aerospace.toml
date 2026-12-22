@@ -177,8 +177,8 @@ outer.right =      10
     alt-tab = 'workspace-back-and-forth'
     ctrl-tab = 'focus-back-and-forth'
     # Move the focused window and follow it, wrapping between monitors.
-    cmd-ctrl-right = ['move-node-to-monitor --wrap-around next --focus-follows-window', 'exec-and-forget /usr/bin/python3 $HOME/dotfiles/aerospace-place.py settle']
-    cmd-ctrl-left = ['move-node-to-monitor --wrap-around prev --focus-follows-window', 'exec-and-forget /usr/bin/python3 $HOME/dotfiles/aerospace-place.py settle']
+    cmd-ctrl-right = 'exec-and-forget /usr/bin/python3 $HOME/dotfiles/aerospace-place.py send --monitor next --follow'
+    cmd-ctrl-left = 'exec-and-forget /usr/bin/python3 $HOME/dotfiles/aerospace-place.py send --monitor prev --follow'
 
     cmd-alt-s = 'mode service'
     f14 = 'mode service'
@@ -261,8 +261,8 @@ outer.right =      10
     
     shift-right = ['exec-and-forget /usr/bin/python3 $HOME/dotfiles/aerospace-place.py send next --follow']
     shift-left = ['exec-and-forget /usr/bin/python3 $HOME/dotfiles/aerospace-place.py send prev --follow']
-    shift-up = ['move-node-to-monitor --wrap-around prev --focus-follows-window', 'exec-and-forget /usr/bin/python3 $HOME/dotfiles/aerospace-place.py settle']
-    shift-down = ['move-node-to-monitor --wrap-around next --focus-follows-window', 'exec-and-forget /usr/bin/python3 $HOME/dotfiles/aerospace-place.py settle']
+    shift-up = 'exec-and-forget /usr/bin/python3 $HOME/dotfiles/aerospace-place.py send --monitor prev --follow'
+    shift-down = 'exec-and-forget /usr/bin/python3 $HOME/dotfiles/aerospace-place.py send --monitor next --follow'
 
 
 
