@@ -248,6 +248,10 @@ def aerospace_monitor_target(monitor_id, direction, geometry):
 def cross_aerospace(selected, direction, geometry):
     target = aerospace_monitor_target(selected['monitor-id'], direction, geometry)
     if target:
+        # Both steps under aerospace-place.py's lock: between them the window has
+        # split nothing, and the poller would place it itself.
+        lock = open(Path.home()/'.local/state/dotfiles-wm/aerospace-tree.lock', 'w')
+        fcntl.flock(lock, fcntl.LOCK_EX)
         # The directional form inserts at the incoming edge of the root layout.
         run('aerospace', 'move-node-to-monitor', '--window-id', selected['window-id'],
             '--focus-follows-window', direction)
@@ -257,6 +261,7 @@ def cross_aerospace(selected, direction, geometry):
         run('aerospace', 'move', '--window-id', selected['window-id'],
             '--boundaries', 'workspace', '--boundaries-action', 'create-implicit-container',
             '--fail-if-fullscreen', '--fail-if-macos-native-fullscreen', opposite)
+        lock.close()
 
 
 def focus_aerospace(direction):

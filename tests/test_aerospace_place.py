@@ -11,29 +11,52 @@ place = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(place)
 
 
-class PairedTests(unittest.TestCase):
-    def test_paired(self):
-        # Frames are [x, y, w, h]; W (id 9) is always last in tree order.
+class WalkInTests(unittest.TestCase):
+    def test_toward(self):
+        # Frames are [x, y, w, h] in tree order; W is id 9. The monitor is 1200 x 900.
+        H, V = 'h_tiles', 'v_tiles'
+        row = {1: (H, [0, 0, 400, 900]), 9: (H, [400, 0, 400, 900]), 2: (H, [800, 0, 400, 900])}
         cases = {
-            # [1 | (2 / 9)]: W shares the right half with 2; 1 is twice as tall.
-            'pair under a larger window': ({1: [0, 0, 500, 1000], 2: [500, 0, 500, 500], 9: [500, 500, 500, 500]}, True),
-            # (1 / 2 / 9): a column of three equal windows, not a pair yet.
-            'column of three': ({1: [500, 0, 500, 333], 2: [500, 333, 500, 333], 9: [500, 666, 500, 333]}, False),
-            # [1 | 2 | 9]: W just arrived as a narrower or wider column.
-            'not the same size': ({1: [0, 0, 400, 1000], 2: [400, 0, 400, 1000], 9: [800, 0, 200, 1000]}, False),
-            # [1 | 9]: two windows side by side.
-            'only two windows': ({1: [0, 0, 500, 1000], 9: [500, 0, 500, 1000]}, True),
+            # name: (windows, cursor, laid out, direction)
+            'last in the row': ({1: row[1], 2: (H, [400, 0, 400, 900]), 9: (H, [800, 0, 400, 900])}, (0, 0), True, 'left'),
+            'last on a hidden workspace': ({1: (V, [0, 0, 0, 0]), 9: (V, [0, 0, 0, 0])}, (0, 0), False, 'up'),
+            'first in the row': ({9: (H, [0, 0, 400, 900]), 1: (H, [400, 0, 400, 900]), 2: row[2]}, (0, 0), True, 'right'),
+            # The border was at 600: left of it the drop was on window 1, right of it on 2.
+            'dropped on the left window': (row, (500, 400), True, 'left'),
+            'dropped on the right window': (row, (700, 400), True, 'right'),
+            'cursor already elsewhere': (row, (5000, 400), True, 'left'),
+            # [1 | (W / 2 / 3)]: 1 is taller, so it is outside W's column.
+            'first in a nested column': ({1: (H, [0, 0, 600, 900]), 9: (V, [600, 0, 600, 300]),
+                                          2: (V, [600, 300, 600, 300]), 3: (V, [600, 600, 600, 300])}, (0, 0), True, 'down'),
+            # [(1 / W / 2) | 3]
+            'middle of a nested column': ({1: (V, [0, 0, 600, 300]), 9: (V, [0, 300, 600, 300]),
+                                           2: (V, [0, 600, 600, 300]), 3: (H, [600, 0, 600, 900])}, (300, 500), True, 'down'),
+            # [(1 / 2) | W | 3]: a column beside W counts as one neighbour.
+            'beside a column': ({1: (V, [0, 0, 400, 450]), 2: (V, [0, 450, 400, 450]), 9: row[9], 3: row[2]}, (700, 0), True, 'right'),
+            'alone': ({9: row[9]}, (0, 0), True, None),
         }
-        for name, (frames, expected) in cases.items():
+        for name, (windows, cursor, laid_out, expected) in cases.items():
             with self.subTest(name):
-                order = [(id, 'h_tiles') for id in frames]
-                with patch.object(place, 'tiled', return_value=order), \
-                        patch.object(place, 'frames', side_effect=lambda ids: {i: frames[i] for i in ids}):
-                    self.assertEqual(place.paired(9, '1'), expected)
+                with patch.object(place, 'tiled', return_value=[(id, layout) for id, (layout, _) in windows.items()]), \
+                        patch.object(place, 'mouse', return_value=(False, cursor)), \
+                        patch.object(place, 'settled_frames', return_value={id: f for id, (_, f) in windows.items()}):
+                    self.assertEqual(place.toward(9, '1', laid_out), expected)
+
+    def test_joins_until_a_window_is_split(self):
+        # [1 | (2 / 3) | W] -> [1 | (2 / 3 / W)] -> [1 | (2 / (3 | W))]
+        H, V = 'h_tiles', 'v_tiles'
+        trees = [[(1, H), (2, V), (3, V), (9, H)], [(1, H), (2, V), (3, V), (9, V)], [(1, H), (2, V), (3, H), (9, H)]]
+        joins = []
+        def aerospace(*args):
+            joins.append(args)
+        with patch.object(place, 'tiled', side_effect=lambda ws: trees[len(joins)]), \
+                patch.object(place, 'aerospace', side_effect=aerospace):
+            place.walk_in(9, '1', False)
+        self.assertEqual(joins, [('join-with', '--window-id', 9, 'left'), ('join-with', '--window-id', 9, 'up')])
 
 
 class SettleTests(unittest.TestCase):
-    def settle(self, windows, root, entry, wide=True, layout=None):
+    def settle(self, windows, root, entry, wide=True, layout=None, dragging=False):
         """Run settle on workspace 1; return the root layout it set (or None) and what it remembers."""
         import json, tempfile
         calls = []
@@ -42,7 +65,8 @@ class SettleTests(unittest.TestCase):
             if args[0] == 'list-monitors':
                 return '[{"monitor-id": 1, "monitor-appkit-nsscreen-screens-id": 1}]'
             if args[0] == 'list-workspaces':
-                return json.dumps([{'workspace': '1', 'monitor-id': 1, 'workspace-root-container-layout': root}])
+                return json.dumps([{'workspace': '1', 'monitor-id': 1, 'workspace-is-visible': True,
+                                    'workspace-root-container-layout': root}])
             if args[0] == 'list-windows':
                 return json.dumps([{'window-id': id, 'workspace': '1', 'window-layout': layout or root,
                                     'workspace-root-container-layout': root} for id in windows]
@@ -52,10 +76,13 @@ class SettleTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / 'splits.json'
             if entry is not None:
-                path.write_text(json.dumps({'1': entry}))
+                path.write_text(json.dumps({'1': {**entry, 'layouts': {str(i): l for i, l in entry['layouts'].items()}}}))
             with patch.object(place, 'SPLITS', path), patch.object(place, 'aerospace', side_effect=aerospace), \
+                    patch.object(place, 'walk_in', side_effect=lambda *args: self.walked.append(args)), \
+                    patch.object(place, 'mouse', return_value=(dragging, (0, 0))), \
                     patch.object(place, 'screen_shapes', return_value={1: wide}):
-                place.settle()
+                self.walked = []
+                self.assertEqual(place.settle(), dragging)
             saved = json.loads(path.read_text())['1']
         layouts = [c for c in calls if c[0] == 'layout']
         for call in layouts:
@@ -65,8 +92,8 @@ class SettleTests(unittest.TestCase):
 
     def test_settle(self):
         H, V = 'h_tiles', 'v_tiles'
-        pair = {'windows': [1, 2], 'root': H}
-        toggled = {'windows': [1, 2], 'root': V, 'split': V}
+        pair = {'layouts': dict.fromkeys([1, 2], H), 'root': H}
+        toggled = {'layouts': dict.fromkeys([1, 2], V), 'root': V, 'split': V}
         # name: (windows now, root now, remembered, wide monitor, root set, split remembered)
         cases = {
             # Fewer than two windows: opposite of the wanted split, for the next window's join to flip.
@@ -77,10 +104,10 @@ class SettleTests(unittest.TestCase):
             'single keeps the toggled split': ([1], V, toggled, True, H, V),
             'empty forgets the toggled split': ([], H, toggled, True, V, None),
             # Windows came or went: back to the wanted split.
-            'three to two left stacked': ([2, 3], V, {'windows': [1, 2, 3], 'root': H}, True, H, None),
-            'a raw arrival landed stacked': ([1, 2], V, {'windows': [1], 'root': V}, True, H, None),
-            'arrival keeps the toggled split': ([1, 2], H, {'windows': [1], 'root': H, 'split': V}, True, V, V),
-            'arrival on a tall monitor': ([1, 2], H, {'windows': [1], 'root': H}, False, V, None),
+            'three to two left stacked': ([2, 3], V, {'layouts': dict.fromkeys([1, 2, 3], H), 'root': H}, True, H, None),
+            'a raw arrival landed stacked': ([1, 2], V, {'layouts': dict.fromkeys([1], V), 'root': V}, True, H, None),
+            'arrival keeps the toggled split': ([1, 2], H, {'layouts': dict.fromkeys([1], H), 'root': H, 'split': V}, True, V, V),
+            'arrival on a tall monitor': ([1, 2], H, {'layouts': dict.fromkeys([1], H), 'root': H}, False, V, None),
             # Same windows, other root: the user turned it.
             'toggled to stacked': ([1, 2], V, pair, True, None, V),
             'toggled back': ([1, 2], H, toggled, True, None, H),
@@ -96,8 +123,24 @@ class SettleTests(unittest.TestCase):
             with self.subTest(name):
                 self.assertEqual(self.settle(windows, root, entry, wide), (expected, split))
 
+    def test_an_arrival_that_split_nothing_is_walked_in(self):
+        H, V = 'h_tiles', 'v_tiles'
+        pair = {'layouts': {1: H, 2: H}, 'root': H}
+        cases = {
+            'squeezed into the row': ([1, 2, 9], pair, False, [(9, '1', True)]),
+            # The callback or Cmd+Shift+number already split window 2.
+            'already split a window': ([1, 2, 9], {'layouts': {1: H, 2: V}, 'root': H}, False, []),
+            'second window': ([1, 9], {'layouts': {1: H}, 'root': H}, False, []),
+            'three columns the user made': ([1, 2, 9], {'layouts': {1: H, 2: H, 9: H}, 'root': H}, False, []),
+            'still being dragged': ([1, 2, 9], pair, True, []),
+        }
+        for name, (windows, entry, dragging, walked) in cases.items():
+            with self.subTest(name):
+                self.settle(windows, H, entry, dragging=dragging)
+                self.assertEqual(self.walked, walked)
+
     def test_nested_accordion_counts_as_windows(self):
-        self.assertEqual(self.settle([1, 2, 3], 'h_tiles', {'windows': [1, 2, 3], 'root': 'h_tiles'},
+        self.assertEqual(self.settle([1, 2, 3], 'h_tiles', {'layouts': dict.fromkeys([1, 2, 3], 'v_accordion'), 'root': 'h_tiles'},
                                      layout='v_accordion'), (None, None))
 
 
@@ -120,7 +163,7 @@ class RestoreTests(unittest.TestCase):
                 path.write_text(json.dumps(memory))
                 rows = json.dumps([{'window-id': 5, 'workspace': '1', 'window-layout': 'h_tiles', 'app-name': 'Terminal'}])
                 restored = []
-                with patch.object(place, 'MEMORY', path), patch.object(place, 'TREE_LOCK', Path(tmp) / 'tree.lock'), patch.object(place, 'settle'), \
+                with patch.object(place, 'MEMORY', path), patch.object(place, 'TREE_LOCK', Path(tmp) / 'tree.lock'), patch.object(place, 'settle', return_value=False), \
                         patch.object(place, 'MINIMIZED', Path(tmp) / 'minimized.txt'), \
                         patch.object(place.subprocess, 'run'), \
                         patch.object(place, 'aerospace', return_value=rows), \
@@ -151,7 +194,7 @@ class MinimizedTests(unittest.TestCase):
             # Mail has quit; Slack and Spotify still run.
             answer = lambda *args: 'Slack\nSpotify\nTerminal\n' if args[0] == 'list-apps' else rows
             with patch.object(place, 'MEMORY', path), patch.object(place, 'TREE_LOCK', Path(tmp) / 'tree.lock'), patch.object(place, 'MINIMIZED', listing), \
-                    patch.object(place, 'settle'), patch.object(place.subprocess, 'run'), \
+                    patch.object(place, 'settle', return_value=False), patch.object(place.subprocess, 'run'), \
                     patch.object(place, 'aerospace', side_effect=answer), \
                     patch.object(place, 'minimized_counts', side_effect=counts):
                 place.changed()
