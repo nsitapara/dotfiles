@@ -6,7 +6,7 @@
 # that's delayed, which no event hook can beat.
 # Started by wm.sh as the launchd job local.dotfiles.aerospace-poll. Keep it
 # even after https://github.com/nikitabobko/AeroSpace/issues/1615 is fixed: its
-# window watch also drives bsp priming, unminimize and the bar badges.
+# window watch also drives the bsp splits, unminimize and the bar badges.
 #
 # Skips polling while a video app is frontmost: each refresh makes the focused
 # app answer AX queries, which stutters playback. lsappinfo asks launchservicesd
@@ -16,13 +16,20 @@ SKIP_FRONTMOST="com.nuvio.media.desktop"
 
 LOCK="${TMPDIR:-/tmp}/aerospace-poll.pid"
 /usr/bin/shlock -f "$LOCK" -p $$ || exit 0
-trap 'rm -f "$LOCK"' EXIT
+watcher=
+trap 'rm -f "$LOCK"; [ -z "$watcher" ] || kill "$watcher" 2>/dev/null' EXIT
+trap 'exit 0' TERM INT
 
 while true; do
     sleep 0.5
     # wm.sh runs this as a launchd job and removes it when AeroSpace stops.
     # While AeroSpace restarts, wait rather than exit into launchd's respawn throttle.
     if ! pgrep -xq AeroSpace; then sleep 2; continue; fi
+    # Places a window dragged from another monitor the moment it is dropped.
+    if [ -z "$watcher" ] || ! kill -0 "$watcher" 2>/dev/null; then
+        /usr/bin/python3 "$HOME/dotfiles/aerospace-place.py" watch &
+        watcher=$!
+    fi
     front=$(lsappinfo info -only bundleid "$(lsappinfo front)" 2>/dev/null)
     case "$front" in *"$SKIP_FRONTMOST"*) continue ;; esac
     # The same refresh notices a window opening, closing, moving or changing

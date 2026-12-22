@@ -6,13 +6,14 @@ side and top and bottom, so every window is smaller than the last.
 
 New windows are placed by the on-window-detected callback itself, before
 AeroSpace draws them: it joins the window with the one it opened next to
-(left when side by side, up when stacked). That one rule needs a workspace
-holding a single window to be primed with the opposite orientation, so the
-second window's join turns the pair the right way. This script does the rest:
+(left when side by side, up when stacked), and turns the pair back when the
+workspace held only that one window. This script does the rest:
 
   aerospace-place.py changed              after any window change (aerospace-poll.sh):
                                            settle, and remember every window's workspace
   aerospace-place.py settle                give every workspace its split (below)
+  aerospace-place.py watch                 settle as soon as a window dragged to another
+                                           monitor is dropped (started by aerospace-poll.sh)
   aerospace-place.py send WS [--follow]    move the focused window to WS
   aerospace-place.py tile ID               a window just switched from floating to
                                            tiled: walk it into its bsp spot
@@ -25,8 +26,7 @@ fire for a window back from minimize).
 
 A workspace is split side by side (top and bottom on a tall monitor) unless you
 turned it, with Cmd+J or by filling a side with Cmd+Shift+arrow. AeroSpace keeps
-no such setting: closing one of three windows leaves the other two stacked, and
-a window that arrives without a join lands stacked on a primed workspace. settle
+no such setting: closing one of three windows leaves the other two stacked. settle
 tells the two apart by the windows: same windows in another split means you
 turned it, so it is remembered until the workspace empties; other windows means
 AeroSpace did, so the remembered split is put back.
@@ -36,11 +36,13 @@ window, so it is joined step by step into the smallest corner until it splits
 the last window, as if it had opened there. A window dragged in from another
 monitor lands in the row or column of the window it was dropped on, as a third
 equal part; settle notices that it split nothing and joins it with that window
-once the mouse button is up.
+once the mouse button is up. Not sooner: while dragged it trades places with
+every window it passes over, which would leave the wrong pair joined.
 """
 from contextlib import contextmanager
 import ctypes
 import fcntl
+from functools import lru_cache
 import json
 import os
 from pathlib import Path
@@ -94,81 +96,67 @@ def screen_shapes():
     return {i + 1: wide for i, wide in enumerate(rows)}
 
 
-def settled_frames(ids):
-    """Frames once they stop changing: a window just dropped is still where the mouse left it."""
-    last = frames(ids)
-    for _ in range(6):
-        time.sleep(0.05)
-        now = frames(ids)
-        if now == last:
-            break
-        last = now
-    return last
-
-
 class Point(ctypes.Structure):
     _fields_ = [('x', ctypes.c_double), ('y', ctypes.c_double)]
 
 
-def mouse():
-    """(left button down, (x, y)) in the coordinates frames() uses."""
+@lru_cache(None)
+def quartz():
     cg = ctypes.CDLL('/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices')
     cg.CGEventSourceButtonState.argtypes = [ctypes.c_int32, ctypes.c_uint32]
     cg.CGEventSourceButtonState.restype = ctypes.c_bool
     cg.CGEventCreate.argtypes, cg.CGEventCreate.restype = [ctypes.c_void_p], ctypes.c_void_p
     cg.CGEventGetLocation.argtypes, cg.CGEventGetLocation.restype = [ctypes.c_void_p], Point
+    cg.CGGetDisplaysWithPoint.argtypes = [Point, ctypes.c_uint32, ctypes.POINTER(ctypes.c_uint32),
+                                          ctypes.POINTER(ctypes.c_uint32)]
     cg.CFRelease.argtypes = [ctypes.c_void_p]
+    return cg
+
+
+def mouse():
+    """(left button down, (x, y)) in the coordinates frames() uses."""
+    cg = quartz()
     event = cg.CGEventCreate(None)
     at = cg.CGEventGetLocation(event)
     cg.CFRelease(event)
     return cg.CGEventSourceButtonState(0, 0), (at.x, at.y)
 
 
-def toward(window_id, workspace, laid_out):
+def display_at(point):
+    display, count = ctypes.c_uint32(), ctypes.c_uint32()
+    quartz().CGGetDisplaysWithPoint(Point(*point), 1, ctypes.byref(display), ctypes.byref(count))
+    return display.value if count.value else None
+
+
+def toward(window_id, workspace):
     """Direction of the window that WINDOW_ID should split, or None."""
     order = tiled(workspace)
     ids = [id for id, _ in order]
-    if window_id not in ids or len(ids) < 2:
-        return None
+    if window_id not in ids or len(ids) < 3:
+        return None  # Two windows are side by side already.
     i, layout = ids.index(window_id), dict(order)[window_id]
     back = TOWARD[layout]
-    if i == len(ids) - 1:
-        return back  # Moved in, not dropped: nothing after it.
-    if not laid_out:
-        return None  # A hidden workspace's frames say nothing.
-    _, cursor = mouse()  # first, while it is still where the window was dropped
-    f = settled_frames(set(ids))
-    if len(f) < len(ids):
-        return None
-    along, across = (0, 1) if layout == 'h_tiles' else (1, 0)
-    start = lambda id, axis: f[id][axis]
-    end = lambda id, axis: f[id][axis] + f[id][axis + 2]
-    # A window of the same row (or column) stays within this one's height (or width).
-    beside = lambda id: (start(id, across) >= start(window_id, across) - 2
-                         and end(id, across) <= end(window_id, across) + 2)
-    before, after = [], []
-    for id in reversed(ids[:i]):
-        if not beside(id):
-            break
-        before.append(id)
-    for id in ids[i + 1:]:
-        if not beside(id):
-            break
-        after.append(id)
-    if not after:
+    # Its neighbours in the row (or column) it landed in have the same layout.
+    before = ids[i - 1] if i and order[i - 1][1] == layout else None
+    after = ids[i + 1] if i + 1 < len(ids) and order[i + 1][1] == layout else None
+    if before is None and after is None:
+        return back if i else AWAY[back]  # Next to a group; go into it.
+    if before is None or after is None:
+        return back if after is None else AWAY[back]
+    # Dropped between two: split the one the cursor is nearer to.
+    _, cursor = mouse()
+    f = frames({before, after})
+    if len(f) < 2:
         return back
-    if not before:
-        return AWAY[back]
-    # Dropped between two: before it made room for itself, their border was here.
-    low, high = min(start(id, along) for id in before), max(end(id, along) for id in after)
-    size_before = max(end(id, along) for id in before) - low
-    size_after = high - min(start(id, along) for id in after)
-    border = low + (high - low) * size_before / (size_before + size_after)
+    along, across = (0, 1) if layout == 'h_tiles' else (1, 0)
+    a, b = f[before], f[after]
+    if abs(a[across + 2] - b[across + 2]) > 4:
+        # Not the same row: the bigger one is outside the group this landed in.
+        return back if a[across + 2] < b[across + 2] else AWAY[back]
+    # Before this one made room for itself, their border was here.
+    low, high = a[along], b[along] + b[along + 2]
+    border = low + (high - low) * a[along + 2] / (a[along + 2] + b[along + 2])
     return AWAY[back] if border < cursor[along] <= high else back
-
-
-def opposite(root):
-    return 'v_tiles' if root == 'h_tiles' else 'h_tiles'
 
 
 @contextmanager
@@ -203,24 +191,29 @@ def settle():
             roots[row['workspace']] = row['workspace-root-container-layout']
     defaults = None  # read only when needed; it costs an osascript run
     splits = {}
-    for row in json.loads(aerospace('list-workspaces', '--all', '--json', '--format',
-                                    '%{workspace} %{monitor-id} %{workspace-is-visible} %{workspace-root-container-layout}')):
+    workspaces = json.loads(aerospace('list-workspaces', '--all', '--json', '--format',
+                                      '%{workspace} %{monitor-id} %{workspace-root-container-layout}'))
+    remembered = {name: entry for name, entry in remembered.items() if 'layouts' in entry}
+    arrivals = {name: unsplit_arrival(entry['layouts'], windows.get(name, {})) for name, entry in remembered.items()}
+    # The window just dropped first: it is the one being watched.
+    for row in sorted(workspaces, key=lambda row: not arrivals.get(row['workspace'])):
         workspace = row['workspace']
         layouts = windows.get(workspace, {})
         root = roots.get(workspace, row['workspace-root-container-layout'])
         entry = remembered.get(workspace)
-        entry = entry if entry and 'layouts' in entry else None
         split = entry.get('split') if entry and layouts else None
-        arrival = unsplit_arrival(entry['layouts'], layouts) if entry else None
-        if arrival:
+        if arrivals.get(workspace):
             if mouse()[0]:
                 dragging = True
                 splits[workspace] = entry
                 continue
-            walk_in(int(arrival), workspace, row['workspace-is-visible'])
+            walk_in(int(arrivals[workspace]), workspace)
             layouts = {str(id): layout for id, layout in tiled(workspace, TILED)}
         want = root
-        if len(layouts) > 1 and root not in TOWARD:
+        if entry and entry['layouts'].keys() == layouts.keys() and entry.get('root') == root \
+                and (len(layouts) > 1 or entry.get('monitor') == row['monitor-id']):
+            pass  # Nothing happened here.
+        elif len(layouts) > 1 and root not in TOWARD:
             # An accordion (Cmd+comma). Leave it, and keep the split it came from.
             want = entry.get('root') if entry else None
         elif len(layouts) > 1 and (not entry or entry['layouts'].keys() == layouts.keys()):
@@ -230,14 +223,10 @@ def settle():
             if not split:
                 defaults = defaults if defaults is not None else default_splits()
             want = split or defaults.get(row['monitor-id'], 'h_tiles')
-            # Empty and single-window workspaces start opposite the split wanted, as
-            # the second window's join flips the root. Empty ones too: a new app can
-            # open its first two windows before the poller has seen the first.
-            want = want if len(layouts) > 1 else opposite(want)
             if root != want:
                 aerospace('layout', '--workspace', workspace, '--root', want)
                 layouts = {str(id): layout for id, layout in tiled(workspace, TILED)}
-        splits[workspace] = {'layouts': layouts, 'root': want, **({'split': split} if split else {})}
+        splits[workspace] = {'layouts': layouts, 'root': want, 'monitor': row['monitor-id'], **({'split': split} if split else {})}
     write_atomically(SPLITS, json.dumps(splits))
     return dragging
 
@@ -256,11 +245,11 @@ def unsplit_arrival(before, now):
     return id
 
 
-def walk_in(window_id, workspace, laid_out):
-    """Join a window that split nothing into its bsp spot. LAID_OUT: the workspace is visible."""
+def walk_in(window_id, workspace):
+    """Join a window that split nothing into its bsp spot."""
     for _ in range(len(tiled(workspace))):
         before = dict(tiled(workspace))
-        direction = toward(window_id, workspace, laid_out)
+        direction = toward(window_id, workspace)
         if not direction:
             return
         try:
@@ -291,7 +280,7 @@ def send(workspace, follow):
     workspace = next((w['workspace'] for w in moved if w['window-id'] == window_id), source)
     if workspace == source or floating:
         return
-    walk_in(window_id, workspace, follow)
+    walk_in(window_id, workspace)
 
 
 def tile(window_id):
@@ -300,7 +289,7 @@ def tile(window_id):
     rows = json.loads(aerospace('list-windows', '--all', '--json', '--format', '%{window-id} %{workspace} %{window-layout}'))
     row = next((r for r in rows if r['window-id'] == window_id), None)
     if row and row['window-layout'] in TOWARD:
-        walk_in(window_id, row['workspace'], True)
+        walk_in(window_id, row['workspace'])
 
 
 def load_json(path):
@@ -402,7 +391,29 @@ def restore(window_id, home, layout):
     aerospace('workspace', home)
     aerospace('focus', '--window-id', window_id)
     if layout in TOWARD:
-        walk_in(window_id, home, True)
+        walk_in(window_id, home)
+
+
+def watch():
+    """Settle right after a drag to another monitor ends; the poller would be up to a second late.
+
+    Reads the button and cursor only, so it costs the dragged app nothing."""
+    display, crossed, parent = None, False, os.getppid()
+    while os.getppid() == parent:  # aerospace-poll.sh is gone otherwise
+        down, at = mouse()
+        if down:
+            here = display_at(at)
+            crossed = crossed or (display is not None and here != display)
+            display = here
+        else:
+            if crossed:
+                try:
+                    with tree_lock():
+                        settle()
+                except (subprocess.CalledProcessError, ValueError, KeyError, OSError) as error:
+                    print('aerospace-place watch:', error, file=sys.stderr, flush=True)
+            display, crossed = None, False
+        time.sleep(0.03 if down else 0.06)
 
 
 def main(argv):
@@ -417,10 +428,12 @@ def main(argv):
     elif argv == ['settle']:
         with tree_lock():
             settle()
+    elif argv == ['watch']:
+        watch()
     elif argv == ['changed']:
         changed()
     else:
-        sys.exit('Usage: aerospace-place.py settle | changed | tile ID | send WORKSPACE|prev|next [--follow]')
+        sys.exit('Usage: aerospace-place.py settle | changed | watch | tile ID | send WORKSPACE|prev|next [--follow]')
 
 
 if __name__ == '__main__':

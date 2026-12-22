@@ -311,4 +311,6 @@ run = 'layout floating'
 # stop there. Tiled windows get yabai's bsp shape (see aerospace-place.py).
 [[on-window-detected]]
 if = 'true'
-run = 'test %{window-parent-container-layout} = h_tiles && join-with left || join-with up || true'
+# resize +0 changes nothing; it fails when the pair is alone on the workspace,
+# whose split then stays as it was instead of turning with the join.
+run = 'test %{window-parent-container-layout} = h_tiles && join-with left && (resize width +0 || layout h_tiles) || test %{window-parent-container-layout} = v_tiles && join-with up && (resize height +0 || layout v_tiles) || true'

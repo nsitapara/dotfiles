@@ -20,7 +20,7 @@ Remove, in BOTH `aerospace/` and `aerospace-docked/` variants of
 1. `on-focus-changed`: the `aerospace-retile.sh` line
 2. `exec-on-workspace-change`: the trailing `; $HOME/dotfiles/aerospace-retile.sh &`
 3. Delete `aerospace-retile.sh` and this file
-4. Keep `aerospace-poll.sh`. Its window watch drives bsp priming, unminimize
+4. Keep `aerospace-poll.sh`. Its window watch drives the bsp splits, dragged windows, unminimize
    restore, minimized-window badges and bar refreshes, none of which AeroSpace
    has events for. Only its comment about forcing a refresh becomes obsolete.
 5. Optionally re-enable the commented-out Chrome `move-node-to-workspace`

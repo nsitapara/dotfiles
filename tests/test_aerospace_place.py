@@ -15,32 +15,36 @@ class WalkInTests(unittest.TestCase):
     def test_toward(self):
         # Frames are [x, y, w, h] in tree order; W is id 9. The monitor is 1200 x 900.
         H, V = 'h_tiles', 'v_tiles'
-        row = {1: (H, [0, 0, 400, 900]), 9: (H, [400, 0, 400, 900]), 2: (H, [800, 0, 400, 900])}
+        row = {1: (H, [0, 0, 400, 900]), 9: (H, [0, 0, 0, 0]), 2: (H, [800, 0, 400, 900])}
         cases = {
-            # name: (windows, cursor, laid out, direction)
-            'last in the row': ({1: row[1], 2: (H, [400, 0, 400, 900]), 9: (H, [800, 0, 400, 900])}, (0, 0), True, 'left'),
-            'last on a hidden workspace': ({1: (V, [0, 0, 0, 0]), 9: (V, [0, 0, 0, 0])}, (0, 0), False, 'up'),
-            'first in the row': ({9: (H, [0, 0, 400, 900]), 1: (H, [400, 0, 400, 900]), 2: row[2]}, (0, 0), True, 'right'),
+            # name: (windows, cursor, direction)
+            'last in the row': ({1: row[1], 2: row[2], 9: row[9]}, (0, 0), 'left'),
+            'last in a column': ({1: (V, [0, 0, 1, 1]), 2: (V, [0, 0, 1, 1]), 9: (V, [0, 0, 1, 1])}, (0, 0), 'up'),
+            'first in the row': ({9: row[9], 1: row[1], 2: row[2]}, (0, 0), 'right'),
             # The border was at 600: left of it the drop was on window 1, right of it on 2.
-            'dropped on the left window': (row, (500, 400), True, 'left'),
-            'dropped on the right window': (row, (700, 400), True, 'right'),
-            'cursor already elsewhere': (row, (5000, 400), True, 'left'),
-            # [1 | (W / 2 / 3)]: 1 is taller, so it is outside W's column.
-            'first in a nested column': ({1: (H, [0, 0, 600, 900]), 9: (V, [600, 0, 600, 300]),
-                                          2: (V, [600, 300, 600, 300]), 3: (V, [600, 600, 600, 300])}, (0, 0), True, 'down'),
+            'dropped on the left window': (row, (500, 400), 'left'),
+            'dropped on the right window': (row, (700, 400), 'right'),
+            'cursor already elsewhere': (row, (5000, 400), 'left'),
+            # [1 | (W / 2 / 3)]
+            'first in a nested column': ({1: (H, [0, 0, 600, 900]), 9: (V, [0, 0, 0, 0]),
+                                          2: (V, [600, 300, 600, 300]), 3: (V, [600, 600, 600, 300])}, (0, 0), 'down'),
             # [(1 / W / 2) | 3]
-            'middle of a nested column': ({1: (V, [0, 0, 600, 300]), 9: (V, [0, 300, 600, 300]),
-                                           2: (V, [0, 600, 600, 300]), 3: (H, [600, 0, 600, 900])}, (300, 500), True, 'down'),
-            # [(1 / 2) | W | 3]: a column beside W counts as one neighbour.
-            'beside a column': ({1: (V, [0, 0, 400, 450]), 2: (V, [0, 450, 400, 450]), 9: row[9], 3: row[2]}, (700, 0), True, 'right'),
-            'alone': ({9: row[9]}, (0, 0), True, None),
+            'middle of a nested column': ({1: (V, [0, 0, 600, 300]), 9: (V, [0, 0, 0, 0]),
+                                           2: (V, [0, 600, 600, 300]), 3: (H, [600, 0, 600, 900])}, (300, 500), 'down'),
+            # [1 | ((W | 2) / 3)]: 1 is taller, so it is outside W's row.
+            'first in a nested row': ({1: (H, [0, 0, 600, 900]), 9: (H, [0, 0, 0, 0]), 2: (H, [900, 0, 300, 450]),
+                                       3: (V, [600, 450, 600, 450])}, (610, 100), 'right'),
+            # [1 | (2 / 3) | W] and [W | (1 / 2) | 3]
+            'after a group': ({1: row[1], 2: (V, [0, 0, 1, 1]), 3: (V, [0, 0, 1, 1]), 9: row[9]}, (0, 0), 'left'),
+            'before a group': ({9: row[9], 1: (V, [0, 0, 1, 1]), 2: (V, [0, 0, 1, 1]), 3: row[2]}, (0, 0), 'right'),
+            'two windows stay side by side': ({1: row[1], 9: row[9]}, (0, 0), None),
         }
-        for name, (windows, cursor, laid_out, expected) in cases.items():
+        for name, (windows, cursor, expected) in cases.items():
             with self.subTest(name):
                 with patch.object(place, 'tiled', return_value=[(id, layout) for id, (layout, _) in windows.items()]), \
                         patch.object(place, 'mouse', return_value=(False, cursor)), \
-                        patch.object(place, 'settled_frames', return_value={id: f for id, (_, f) in windows.items()}):
-                    self.assertEqual(place.toward(9, '1', laid_out), expected)
+                        patch.object(place, 'frames', side_effect=lambda ids: {id: windows[id][1] for id in ids}):
+                    self.assertEqual(place.toward(9, '1'), expected)
 
     def test_joins_until_a_window_is_split(self):
         # [1 | (2 / 3) | W] -> [1 | (2 / 3 / W)] -> [1 | (2 / (3 | W))]
@@ -51,7 +55,7 @@ class WalkInTests(unittest.TestCase):
             joins.append(args)
         with patch.object(place, 'tiled', side_effect=lambda ws: trees[len(joins)]), \
                 patch.object(place, 'aerospace', side_effect=aerospace):
-            place.walk_in(9, '1', False)
+            place.walk_in(9, '1')
         self.assertEqual(joins, [('join-with', '--window-id', 9, 'left'), ('join-with', '--window-id', 9, 'up')])
 
 
@@ -65,7 +69,7 @@ class SettleTests(unittest.TestCase):
             if args[0] == 'list-monitors':
                 return '[{"monitor-id": 1, "monitor-appkit-nsscreen-screens-id": 1}]'
             if args[0] == 'list-workspaces':
-                return json.dumps([{'workspace': '1', 'monitor-id': 1, 'workspace-is-visible': True,
+                return json.dumps([{'workspace': '1', 'monitor-id': 1,
                                     'workspace-root-container-layout': root}])
             if args[0] == 'list-windows':
                 return json.dumps([{'window-id': id, 'workspace': '1', 'window-layout': layout or root,
@@ -96,18 +100,17 @@ class SettleTests(unittest.TestCase):
         toggled = {'layouts': dict.fromkeys([1, 2], V), 'root': V, 'split': V}
         # name: (windows now, root now, remembered, wide monitor, root set, split remembered)
         cases = {
-            # Fewer than two windows: opposite of the wanted split, for the next window's join to flip.
-            'empty is primed': ([], H, None, True, V, None),
-            'single is primed': ([1], H, pair, True, V, None),
-            'single on a tall monitor': ([1], V, pair, False, H, None),
-            'primed already': ([1], V, pair, True, None, None),
-            'single keeps the toggled split': ([1], V, toggled, True, H, V),
-            'empty forgets the toggled split': ([], H, toggled, True, V, None),
+            # One window or none: the wanted split is there before the next window is.
+            'empty': ([], V, None, True, H, None),
+            'single': ([1], V, {'layouts': dict.fromkeys([1, 2], V), 'root': V}, True, H, None),
+            'single on a tall monitor': ([1], H, pair, False, V, None),
+            'single keeps the toggled split': ([1], H, toggled, True, V, V),
+            'empty forgets the toggled split': ([], V, toggled, True, H, None),
             # Windows came or went: back to the wanted split.
             'three to two left stacked': ([2, 3], V, {'layouts': dict.fromkeys([1, 2, 3], H), 'root': H}, True, H, None),
-            'a raw arrival landed stacked': ([1, 2], V, {'layouts': dict.fromkeys([1], V), 'root': V}, True, H, None),
-            'arrival keeps the toggled split': ([1, 2], H, {'layouts': dict.fromkeys([1], H), 'root': H, 'split': V}, True, V, V),
-            'arrival on a tall monitor': ([1, 2], H, {'layouts': dict.fromkeys([1], H), 'root': H}, False, V, None),
+            'an arrival landed stacked': ([1, 2], V, {'layouts': dict.fromkeys([1], H), 'root': H}, True, H, None),
+            'arrival keeps the toggled split': ([1, 2], H, {'layouts': dict.fromkeys([1], V), 'root': V, 'split': V}, True, V, V),
+            'arrival on a tall monitor': ([1, 2], H, {'layouts': dict.fromkeys([1], V), 'root': V}, False, V, None),
             # Same windows, other root: the user turned it.
             'toggled to stacked': ([1, 2], V, pair, True, None, V),
             'toggled back': ([1, 2], H, toggled, True, None, H),
@@ -127,7 +130,7 @@ class SettleTests(unittest.TestCase):
         H, V = 'h_tiles', 'v_tiles'
         pair = {'layouts': {1: H, 2: H}, 'root': H}
         cases = {
-            'squeezed into the row': ([1, 2, 9], pair, False, [(9, '1', True)]),
+            'squeezed into the row': ([1, 2, 9], pair, False, [(9, '1')]),
             # The callback or Cmd+Shift+number already split window 2.
             'already split a window': ([1, 2, 9], {'layouts': {1: H, 2: V}, 'root': H}, False, []),
             'second window': ([1, 9], {'layouts': {1: H}, 'root': H}, False, []),
