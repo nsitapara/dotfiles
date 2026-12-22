@@ -96,7 +96,7 @@ class SettleTests(unittest.TestCase):
                     patch.object(place, 'mouse', return_value=(dragging, (0, 0))), \
                     patch.object(place, 'screen_shapes', return_value={1: wide}):
                 self.walked = []
-                self.assertEqual(place.settle(), dragging)
+                place.settle()
             saved = json.loads(path.read_text())['1']
         layouts = [c for c in calls if c[0] == 'layout']
         for call in layouts:
@@ -145,7 +145,8 @@ class SettleTests(unittest.TestCase):
             'already split a window': ([1, 2, 9], {'layouts': {1: H, 2: V}, 'root': H}, False, []),
             'second window': ([1, 9], {'layouts': {1: H}, 'root': H}, False, []),
             'three columns the user made': ([1, 2, 9], {'layouts': {1: H, 2: H, 9: H}, 'root': H}, False, []),
-            'still being dragged': ([1, 2, 9], pair, True, []),
+            # Still held: the cursor says which window it is over.
+            'still being dragged': ([1, 2, 9], pair, True, [(9, '1', (0, 0))]),
         }
         for name, (windows, entry, dragging, walked) in cases.items():
             with self.subTest(name):
@@ -155,6 +156,41 @@ class SettleTests(unittest.TestCase):
     def test_nested_accordion_counts_as_windows(self):
         self.assertEqual(self.settle([1, 2, 3], 'h_tiles', {'layouts': dict.fromkeys([1, 2, 3], 'v_accordion'), 'root': 'h_tiles'},
                                      layout='v_accordion'), (None, None))
+
+
+class CarryTests(unittest.TestCase):
+    def test_carry(self):
+        # Two 1200 x 900 monitors side by side. W (9) comes from workspace 3 on the left one.
+        full, left, right = [1200, 0, 1200, 900], [1200, 0, 592, 900], [1807, 0, 592, 900]
+        cases = {
+            # name: (windows on 4 with frames, still on 3, cursor x, others in order, second, commands it must hold)
+            'over the left of two': ({2: right, 1: left}, [5], 1500, [1, 2], False, ['join-with --window-id 9 left']),
+            'over the right of two': ({2: right, 1: left}, [5], 2000, [1, 2], True, ['join-with --window-id 9 left']),
+            'beside a single window': ({1: full}, [5], 1300, [1], False, []),
+            'a pair is left behind': ({1: full}, [5, 6], 2000, [1], True, ['flatten-workspace-tree --workspace 3',
+                                                                           'layout --workspace 3 --root h_tiles']),
+        }
+        for name, (there, stay, x, others, second, held) in cases.items():
+            with self.subTest(name):
+                evals = []
+                drag = {'window': 9, 'source': '3', 'shown': {'3': [*stay, 9], '4': list(there)},
+                        'roots': {'3': 'h_tiles', '4': 'h_tiles'},
+                        'frames': {**there, 9: [0, 0, 400, 900], 5: [400, 0, 400, 900], 6: [800, 0, 400, 900]}}
+                with patch.object(place, 'aerospace', side_effect=lambda *args: evals.append(args)), \
+                        patch.object(place, 'display_at', side_effect=lambda at: 1 if at[0] < 1200 else 2):
+                    result = place.carry(drag, 2, (x, 400))
+                self.assertEqual((result['workspace'], result['others'], result['second']), ('4', others, second))
+                self.assertEqual(len(evals), 1)  # one command, so only the result is drawn
+                commands = evals[0][1].split('; ')
+                self.assertEqual(commands[0], 'move-node-to-workspace --window-id 9 --focus-follows-window 4')
+                for command in held:
+                    self.assertIn(command, commands)
+
+    def test_carry_leaves_an_empty_monitor_to_aerospace(self):
+        drag = {'window': 9, 'source': '3', 'shown': {'3': [5, 9]}, 'roots': {'3': 'h_tiles'},
+                'frames': {5: [0, 0, 1, 1], 9: [0, 0, 1, 1]}}
+        with patch.object(place, 'aerospace', side_effect=AssertionError), patch.object(place, 'display_at', return_value=1):
+            self.assertIsNone(place.carry(drag, 2, (0, 0)))
 
 
 class RestoreTests(unittest.TestCase):
@@ -176,7 +212,7 @@ class RestoreTests(unittest.TestCase):
                 path.write_text(json.dumps(memory))
                 rows = json.dumps([{'window-id': 5, 'workspace': '1', 'window-layout': 'h_tiles', 'app-name': 'Terminal'}])
                 restored = []
-                with patch.object(place, 'MEMORY', path), patch.object(place, 'TREE_LOCK', Path(tmp) / 'tree.lock'), patch.object(place, 'settle', return_value=False), \
+                with patch.object(place, 'MEMORY', path), patch.object(place, 'TREE_LOCK', Path(tmp) / 'tree.lock'), patch.object(place, 'settle'), \
                         patch.object(place, 'MINIMIZED', Path(tmp) / 'minimized.txt'), \
                         patch.object(place.subprocess, 'run'), \
                         patch.object(place, 'aerospace', return_value=rows), \
@@ -207,7 +243,7 @@ class MinimizedTests(unittest.TestCase):
             # Mail has quit; Slack and Spotify still run.
             answer = lambda *args: 'Slack\nSpotify\nTerminal\n' if args[0] == 'list-apps' else rows
             with patch.object(place, 'MEMORY', path), patch.object(place, 'TREE_LOCK', Path(tmp) / 'tree.lock'), patch.object(place, 'MINIMIZED', listing), \
-                    patch.object(place, 'settle', return_value=False), patch.object(place.subprocess, 'run'), \
+                    patch.object(place, 'settle'), patch.object(place.subprocess, 'run'), \
                     patch.object(place, 'aerospace', side_effect=answer), \
                     patch.object(place, 'minimized_counts', side_effect=counts):
                 place.changed()

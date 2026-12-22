@@ -12,9 +12,10 @@ workspace held only that one window. This script does the rest:
   aerospace-place.py changed              after any window change (aerospace-poll.sh):
                                            settle, and remember every window's workspace
   aerospace-place.py settle                give every workspace its split (below)
-  aerospace-place.py watch                 settle at once when a window is dropped on another
-                                           monitor or the focus changes, as it does when one
-                                           closes (started by aerospace-poll.sh)
+  aerospace-place.py watch                 place a window while it is dragged to another
+                                           monitor, and settle at once when the focus changes,
+                                           as it does when one closes (started by
+                                           aerospace-poll.sh)
   aerospace-place.py send WS [--follow]    move the focused window to WS
   aerospace-place.py tile ID               a window just switched from floating to
                                            tiled: walk it into its bsp spot
@@ -35,10 +36,9 @@ AeroSpace did, so the remembered split is put back.
 A moved window lands at the end of the target workspace instead of next to a
 window, so it is joined step by step into the smallest corner until it splits
 the last window, as if it had opened there. A window dragged in from another
-monitor lands in the row or column of the window it was dropped on, as a third
-equal part; settle notices that it split nothing and joins it with that window
-once the mouse button is up. Not sooner: while dragged it trades places with
-every window it passes over, which would leave the wrong pair joined.
+monitor lands in the row or column of the window under the cursor, as a third equal part.
+watch puts it in its place as it crosses over, while it is still held, so nothing
+moves when it is dropped; settle does the same for any arrival that split nothing.
 """
 import atexit
 from contextlib import contextmanager
@@ -57,6 +57,7 @@ import time
 AEROSPACE = '/opt/homebrew/bin/aerospace'
 TOWARD = {'h_tiles': 'left', 'v_tiles': 'up'}  # where the preceding neighbour sits
 AWAY = {'left': 'right', 'up': 'down'}
+AXES = {'h_tiles': (0, 1), 'v_tiles': (1, 0)}  # of a frame: along the row or column, across it
 TILED = (*TOWARD, 'h_accordion', 'v_accordion')
 MEMORY = Path.home() / '.local/state/dotfiles-wm/aerospace-workspaces.json'
 MINIMIZED = Path.home() / '.local/state/dotfiles-wm/aerospace-minimized.txt'  # read by the bar
@@ -156,7 +157,7 @@ def display_at(point):
 def toward(window_id, workspace, drop):
     """Directions to try, best first, to reach the window that WINDOW_ID should split.
 
-    DROP is where the mouse let go of it; None when it wasn't dragged, and then it
+    DROP is where the mouse holds it or let go of it; None when it wasn't dragged, and then it
     is the last one of its row or column."""
     layouts = dict(tiled(workspace))
     if window_id not in layouts or len(layouts) < 3:
@@ -164,7 +165,7 @@ def toward(window_id, workspace, drop):
     layout = layouts.pop(window_id)
     back = TOWARD[layout]
     if drop:
-        along, across = (0, 1) if layout == 'h_tiles' else (1, 0)
+        along, across = AXES[layout]
         # The windows of the row (or column) it landed in have the same layout. It
         # holds a place of its own there, so the cursor is beside the others.
         row = [f for f in frames({id for id, other in layouts.items() if other == layout}).values()
@@ -196,8 +197,7 @@ def default_splits():
 def settle(drop=None):
     """Give every workspace its split; call with the tree lock held.
 
-    DROP is where a dragged window was just dropped. True when a window is still being dragged in: call again once it is dropped."""
-    dragging = False
+    DROP is where a dragged window was just dropped."""
     remembered = load_json(SPLITS)
     # Windows and root in one answer, so a change in between can't look like a toggle.
     windows, roots = {}, {}
@@ -220,11 +220,8 @@ def settle(drop=None):
         entry = remembered.get(workspace)
         split = entry.get('split') if entry and layouts else None
         if arrivals.get(workspace):
-            if mouse()[0]:
-                dragging = True
-                splits[workspace] = entry
-                continue
-            walk_in(int(arrivals[workspace]), workspace, drop)
+            down, at = mouse()
+            walk_in(int(arrivals[workspace]), workspace, at if down else drop)
             layouts = {str(id): layout for id, layout in tiled(workspace, TILED)}
         want = root
         if entry and entry['layouts'].keys() == layouts.keys() and entry.get('root') == root \
@@ -247,7 +244,6 @@ def settle(drop=None):
                 layouts = {str(id): layout for id, layout in tiled(workspace, TILED)}
         splits[workspace] = {'layouts': layouts, 'root': want, 'monitor': row['monitor-id'], **({'split': split} if split else {})}
     write_atomically(SPLITS, json.dumps(splits))
-    return dragging
 
 
 def unsplit_arrival(before, now):
@@ -326,15 +322,7 @@ def changed():
     MEMORY.parent.mkdir(parents=True, exist_ok=True)
     with open(MEMORY.with_suffix('.lock'), 'w') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        dragging = changed_locked()
-    if dragging:
-        give_up = time.time() + 30
-        down, at = mouse()
-        while down and time.time() < give_up:
-            time.sleep(0.05)
-            down, at = mouse()
-        with tree_lock():
-            settle(at)
+        changed_locked()
 
 
 def changed_locked():
@@ -363,7 +351,7 @@ def changed_locked():
     with tree_lock():
         for row, home in returned:
             restore(row['window-id'], home, row['window-layout'])
-        dragging = settle()
+        settle()
     # A vanished window is minimized only if its app reports a minimized window for
     # it. Apps such as GitHub Desktop or Spotify keep a closed window alive in
     # WindowServer; those, and windows of quit apps, are forgotten. Only running
@@ -384,7 +372,6 @@ def changed_locked():
     write_atomically(MINIMIZED, ''.join(f"{id}|{entry['workspace']}|{entry.get('app', '')}|minimized\n"
                                         for id, entry in memory.items() if not entry['present']))
     subprocess.run(['sketchybar', '--trigger', 'aerospace_windows_change'], capture_output=True)
-    return dragging
 
 
 def minimized_counts(apps):
@@ -434,11 +421,102 @@ def hold_splits(at):
     return at
 
 
+def pick_up(at, window=None, source=None):
+    """The tiled window at AT and what is on screen around it, or None. WINDOW and
+    the SOURCE workspace it came from, if known already, are not looked for."""
+    shown, roots = {}, {}
+    for row in json.loads(aerospace('list-windows', '--all', '--json', '--format', '%{window-id} %{workspace} '
+                                    '%{workspace-is-visible} %{window-layout} %{workspace-root-container-layout}')):
+        if row['workspace-is-visible'] and row['window-layout'] in TOWARD:
+            shown.setdefault(row['workspace'], []).append(row['window-id'])
+            roots[row['workspace']] = row['workspace-root-container-layout']
+    f = frames({id for ids in shown.values() for id in ids})
+    if window:
+        return {'window': window, 'source': source, 'shown': shown, 'roots': roots, 'frames': f}
+    for source, ids in shown.items():
+        for id in ids:
+            if id in f and f[id][0] <= at[0] <= f[id][0] + f[id][2] and f[id][1] <= at[1] <= f[id][1] + f[id][3]:
+                return {'window': id, 'source': source, 'shown': shown, 'roots': roots, 'frames': f}
+    return None
+
+
+def moved(drag):
+    """Whether the window came along with the cursor: text and files are dragged too."""
+    was, now = drag['frames'][drag['window']], frames({drag['window']}).get(drag['window'])
+    return bool(now) and abs(was[0] - now[0]) + abs(was[1] - now[1]) > 4
+
+
+def place_among(window_id, workspace, others, root, second):
+    """Commands that put a window beside the one other window, or in half of one of the two.
+
+    OTHERS are in order along the row or column; SECOND picks the half or window.
+    They work from whatever AeroSpace made of the drag so far, as it may get there
+    first or have traded the window with one it passed over."""
+    back, fwd = TOWARD[root], AWAY[TOWARD[root]]
+    move = lambda id, direction: f'move --boundaries-action stop --window-id {id} {direction}'
+    commands = [f'flatten-workspace-tree --workspace {workspace}', f'layout --workspace {workspace} --root {root}']
+    # To the end in turn: first, second, this one.
+    commands += [move(others[-1], fwd)] * 2 + [move(window_id, fwd)] * 2
+    if not second:
+        commands.append(move(window_id, back))
+    if len(others) == 2:
+        commands.append(f'join-with --window-id {window_id} {back}')
+    return commands
+
+
+def carry(drag, display, at):
+    """Move the dragged window to the workspace on DISPLAY and into its place there.
+
+    One command, so AeroSpace draws only the result: neither the row of three it
+    makes itself nor the stacked pair it leaves behind is seen. Returns what
+    follow needs, or None if there was nothing to do."""
+    id, source, roots, f = drag['window'], drag['source'], drag['roots'], drag['frames']
+    center = lambda id: (f[id][0] + f[id][2] / 2, f[id][1] + f[id][3] / 2)
+    target, others = next(((name, [i for i in ids if i != id]) for name, ids in drag['shown'].items() if name != source
+                           and any(i != id and display_at(center(i)) == display for i in ids)), (None, []))
+    if not others or roots[target] not in TOWARD:
+        return None
+    along = AXES[roots[target]][0]
+    others.sort(key=lambda i: f[i][along])
+    ends = [f[others[0]][along], f[others[-1]][along] + f[others[-1]][along + 2]]
+    a, b = f[others[0]][along + 2], f[others[-1]][along + 2]
+    held = {'window': id, 'workspace': target, 'others': others, 'root': roots[target], 'display': display,
+            'along': along, 'border': ends[0] + (ends[1] - ends[0]) * a / (a + b)}
+    held['second'] = at[along] >= held['border']
+    commands = [f'move-node-to-workspace --window-id {id} --focus-follows-window {target}']
+    if len(others) < 3:
+        commands += place_among(id, target, others, held['root'], held['second'])
+    left = [i for i in drag['shown'].get(source, ()) if i != id]
+    keep = f'layout --workspace {source} --root {roots.get(source)}'
+    if len(left) > 1 and roots.get(source) in TOWARD:
+        commands += ([f'flatten-workspace-tree --workspace {source}'] if len(left) == 2 else []) + [keep]
+    aerospace('eval', '; '.join(commands + ['true']))
+    if len(left) > 2 and roots.get(source) in TOWARD:
+        aerospace(*keep.split())  # AeroSpace turns a bigger tree only after the command.
+    if len(others) > 2:
+        walk_in(id, target, at)
+    return held
+
+
+def follow(held, at):
+    """Keep the dragged window in half of whichever of the two windows it is over."""
+    if len(held['others']) != 2 or display_at(at) != held['display']:
+        return
+    past = at[held['along']] - held['border']
+    if abs(past) > 20 and (past > 0) != held['second']:
+        held['second'] = past > 0
+        with tree_lock():
+            aerospace('eval', '; '.join(place_among(held['window'], held['workspace'], held['others'],
+                                                    held['root'], held['second']) + ['true']))
+
+
 def watch():
-    """Settle the moment something happens; the poller would be up to a second late.
+    """Place dragged windows as they go, and settle the moment the focus changes.
 
     Between events it only reads the mouse button and cursor, which costs no app anything."""
-    display, crossed, parent, events = None, False, os.getppid(), None
+    parent, events = os.getppid(), None
+    pressed = display = drag = held = None  # where the button went down; the monitor; what is dragged
+    crossed = False
     signal.signal(signal.SIGTERM, lambda *_: sys.exit())
     atexit.register(lambda: events and events.kill())
     while os.getppid() == parent:  # aerospace-poll.sh is gone otherwise
@@ -449,19 +527,31 @@ def watch():
         try:
             if down:
                 here = display_at(at)
-                if display is not None and here != display:
-                    crossed = True
+                if pressed is None:
+                    pressed, display = at, here
+                if drag is None and abs(at[0] - pressed[0]) + abs(at[1] - pressed[1]) > 4:
+                    drag = pick_up(at) or {}
+                if here != display:
+                    display = here
+                    if held:  # Across again, maybe back to where it came from.
+                        drag = pick_up(at, held['window'], held['workspace'])
+                    if drag and (crossed or moved(drag)):
+                        crossed = True
+                        with tree_lock():
+                            held = carry(drag, here, at)
+                            if not held:
+                                at = hold_splits(at)
+                elif held:
+                    follow(held, at)
+                last = at
+            else:
+                if crossed:
                     with tree_lock():
-                        at = hold_splits(at)
-                display, last = here, at
-            elif crossed:
+                        settle(last)
+                pressed = display = drag = held = None
                 crossed = False
-                with tree_lock():
-                    settle(last)
-            if not down:
-                display = None
             # A closed or moved window hands the focus on.
-            if select.select([events.stdout], [], [], 0.02 if down else 0.05)[0]:
+            if select.select([events.stdout], [], [], 0.01 if down else 0.05)[0]:
                 if not os.read(events.stdout.fileno(), 65536):
                     events.wait()  # AeroSpace stopped or is restarting.
                     events = None
