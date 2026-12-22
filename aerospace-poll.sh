@@ -27,12 +27,12 @@ while true; do
     case "$front" in *"$SKIP_FRONTMOST"*) continue ;; esac
     # The same refresh notices a window opening, closing, moving or changing
     # layout: AeroSpace has no event for that. aerospace-place.py changed then
-    # primes workspaces, returns unminimized windows and tells the bar.
+    # settles workspaces, returns unminimized windows and tells the bar.
     # Apps too: quitting an app whose only window is minimized changes no window.
     windows=$(/opt/homebrew/bin/aerospace list-windows --all --format '%{window-id}|%{workspace}|%{app-name}|%{window-layout}' 2>/dev/null; /opt/homebrew/bin/aerospace list-apps --format '%{app-pid}' 2>/dev/null)
     if [ "$windows" != "${last_windows-}" ]; then
         last_windows=$windows
-        # Prime one-window workspaces for the next bsp split; remember workspaces for unminimize.
+        # Give each workspace its split; remember workspaces for unminimize.
         /usr/bin/python3 "$HOME/dotfiles/aerospace-place.py" changed >/dev/null 2>&1 &
     fi
 done

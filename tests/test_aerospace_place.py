@@ -1,4 +1,4 @@
-"""aerospace-place.py stops joining a moved window once it pairs with the last one."""
+"""aerospace-place.py: where windows land, and which way each workspace is split."""
 import importlib.util
 from pathlib import Path
 import unittest
@@ -32,33 +32,73 @@ class PairedTests(unittest.TestCase):
                     self.assertEqual(place.paired(9, '1'), expected)
 
 
-class PrimeTests(unittest.TestCase):
-    def test_single_window_root_starts_opposite_the_wanted_split(self):
-        # The second window's join flips the root: wide monitors end side by side.
-        self.assertEqual(place.primed_root(True), 'v_tiles')
-        self.assertEqual(place.primed_root(False), 'h_tiles')
-
-    def test_prime_readies_empty_and_single_window_workspaces(self):
-        workspaces = [{'workspace': '1', 'monitor-id': 1, 'workspace-root-container-layout': 'h_tiles'},
-                      {'workspace': '2', 'monitor-id': 1, 'workspace-root-container-layout': 'h_tiles'},
-                      {'workspace': '3', 'monitor-id': 1, 'workspace-root-container-layout': 'v_tiles'},
-                      {'workspace': '4', 'monitor-id': 1, 'workspace-root-container-layout': 'h_tiles'}]
-        counts = {'1': 1, '2': 2, '3': 1, '4': 0}
+class SettleTests(unittest.TestCase):
+    def settle(self, windows, root, entry, wide=True, layout=None):
+        """Run settle on workspace 1; return the root layout it set (or None) and what it remembers."""
+        import json, tempfile
         calls = []
         def aerospace(*args):
             calls.append(args)
             if args[0] == 'list-monitors':
                 return '[{"monitor-id": 1, "monitor-appkit-nsscreen-screens-id": 1}]'
             if args[0] == 'list-workspaces':
-                import json
-                return json.dumps(workspaces)
+                return json.dumps([{'workspace': '1', 'monitor-id': 1, 'workspace-root-container-layout': root}])
+            if args[0] == 'list-windows':
+                return json.dumps([{'window-id': id, 'workspace': '1', 'window-layout': layout or root,
+                                    'workspace-root-container-layout': root} for id in windows]
+                                  + [{'window-id': 99, 'workspace': '1', 'window-layout': 'floating',
+                                      'workspace-root-container-layout': root}])
             return ''
-        with patch.object(place, 'aerospace', side_effect=aerospace), \
-                patch.object(place, 'screen_shapes', return_value={1: True}), \
-                patch.object(place, 'tiled', side_effect=lambda ws: [(0, 'h_tiles')] * counts[ws]):
-            place.prime()
-        self.assertEqual([c for c in calls if c[0] == 'layout'], [('layout', '--workspace', '1', '--root', 'v_tiles'),
-                                                                   ('layout', '--workspace', '4', '--root', 'v_tiles')])
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'splits.json'
+            if entry is not None:
+                path.write_text(json.dumps({'1': entry}))
+            with patch.object(place, 'SPLITS', path), patch.object(place, 'aerospace', side_effect=aerospace), \
+                    patch.object(place, 'screen_shapes', return_value={1: wide}):
+                place.settle()
+            saved = json.loads(path.read_text())['1']
+        layouts = [c for c in calls if c[0] == 'layout']
+        for call in layouts:
+            self.assertEqual(call[:4], ('layout', '--workspace', '1', '--root'))
+        self.assertLessEqual(len(layouts), 1)
+        return (layouts[0][4] if layouts else None), saved.get('split')
+
+    def test_settle(self):
+        H, V = 'h_tiles', 'v_tiles'
+        pair = {'windows': [1, 2], 'root': H}
+        toggled = {'windows': [1, 2], 'root': V, 'split': V}
+        # name: (windows now, root now, remembered, wide monitor, root set, split remembered)
+        cases = {
+            # Fewer than two windows: opposite of the wanted split, for the next window's join to flip.
+            'empty is primed': ([], H, None, True, V, None),
+            'single is primed': ([1], H, pair, True, V, None),
+            'single on a tall monitor': ([1], V, pair, False, H, None),
+            'primed already': ([1], V, pair, True, None, None),
+            'single keeps the toggled split': ([1], V, toggled, True, H, V),
+            'empty forgets the toggled split': ([], H, toggled, True, V, None),
+            # Windows came or went: back to the wanted split.
+            'three to two left stacked': ([2, 3], V, {'windows': [1, 2, 3], 'root': H}, True, H, None),
+            'a raw arrival landed stacked': ([1, 2], V, {'windows': [1], 'root': V}, True, H, None),
+            'arrival keeps the toggled split': ([1, 2], H, {'windows': [1], 'root': H, 'split': V}, True, V, V),
+            'arrival on a tall monitor': ([1, 2], H, {'windows': [1], 'root': H}, False, V, None),
+            # Same windows, other root: the user turned it.
+            'toggled to stacked': ([1, 2], V, pair, True, None, V),
+            'toggled back': ([1, 2], H, toggled, True, None, H),
+            'nothing happened': ([1, 2], H, pair, True, None, None),
+            'moved to a tall monitor': ([1, 2], H, pair, False, None, None),
+            # First run: learn what is there.
+            'nothing remembered yet': ([1, 2], V, None, True, None, None),
+            # Cmd+comma stacks: neither a split nor an empty workspace.
+            'accordion is left alone': ([1, 2], 'h_accordion', pair, True, None, None),
+            'arrival in an accordion': ([1, 2, 3], 'h_accordion', toggled, True, None, V),
+        }
+        for name, (windows, root, entry, wide, expected, split) in cases.items():
+            with self.subTest(name):
+                self.assertEqual(self.settle(windows, root, entry, wide), (expected, split))
+
+    def test_nested_accordion_counts_as_windows(self):
+        self.assertEqual(self.settle([1, 2, 3], 'h_tiles', {'windows': [1, 2, 3], 'root': 'h_tiles'},
+                                     layout='v_accordion'), (None, None))
 
 
 class RestoreTests(unittest.TestCase):
@@ -80,7 +120,7 @@ class RestoreTests(unittest.TestCase):
                 path.write_text(json.dumps(memory))
                 rows = json.dumps([{'window-id': 5, 'workspace': '1', 'window-layout': 'h_tiles', 'app-name': 'Terminal'}])
                 restored = []
-                with patch.object(place, 'MEMORY', path), patch.object(place, 'prime'), \
+                with patch.object(place, 'MEMORY', path), patch.object(place, 'TREE_LOCK', Path(tmp) / 'tree.lock'), patch.object(place, 'settle'), \
                         patch.object(place, 'MINIMIZED', Path(tmp) / 'minimized.txt'), \
                         patch.object(place.subprocess, 'run'), \
                         patch.object(place, 'aerospace', return_value=rows), \
@@ -110,8 +150,8 @@ class MinimizedTests(unittest.TestCase):
                 return {'Slack': 1}
             # Mail has quit; Slack and Spotify still run.
             answer = lambda *args: 'Slack\nSpotify\nTerminal\n' if args[0] == 'list-apps' else rows
-            with patch.object(place, 'MEMORY', path), patch.object(place, 'MINIMIZED', listing), \
-                    patch.object(place, 'prime'), patch.object(place.subprocess, 'run'), \
+            with patch.object(place, 'MEMORY', path), patch.object(place, 'TREE_LOCK', Path(tmp) / 'tree.lock'), patch.object(place, 'MINIMIZED', listing), \
+                    patch.object(place, 'settle'), patch.object(place.subprocess, 'run'), \
                     patch.object(place, 'aerospace', side_effect=answer), \
                     patch.object(place, 'minimized_counts', side_effect=counts):
                 place.changed()

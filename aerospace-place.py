@@ -11,8 +11,8 @@ holding a single window to be primed with the opposite orientation, so the
 second window's join turns the pair the right way. This script does the rest:
 
   aerospace-place.py changed              after any window change (aerospace-poll.sh):
-                                           prime empty and single-window workspaces and
-                                           remember every window's workspace
+                                           settle, and remember every window's workspace
+  aerospace-place.py settle                give every workspace its split (below)
   aerospace-place.py send WS [--follow]    move the focused window to WS
   aerospace-place.py tile ID               a window just switched from floating to
                                            tiled: walk it into its bsp spot
@@ -23,10 +23,19 @@ Space. changed notices a window that reappears somewhere else after being gone,
 puts it back there and follows it, as macOS did (on-window-detected does not
 fire for a window back from minimize).
 
+A workspace is split side by side (top and bottom on a tall monitor) unless you
+turned it, with Cmd+J or by filling a side with Cmd+Shift+arrow. AeroSpace keeps
+no such setting: closing one of three windows leaves the other two stacked, and
+a window that arrives without a join lands stacked on a primed workspace. settle
+tells the two apart by the windows: same windows in another split means you
+turned it, so it is remembered until the workspace empties; other windows means
+AeroSpace did, so the remembered split is put back.
+
 A moved window lands at the end of the target workspace instead of next to a
 window, so it is joined step by step into the smallest corner until it pairs
 with the last window, as if it had opened there.
 """
+from contextlib import contextmanager
 import fcntl
 import json
 import os
@@ -37,8 +46,13 @@ import time
 
 AEROSPACE = '/opt/homebrew/bin/aerospace'
 TOWARD = {'h_tiles': 'left', 'v_tiles': 'up'}  # where the preceding neighbour sits
+TILED = (*TOWARD, 'h_accordion', 'v_accordion')
 MEMORY = Path.home() / '.local/state/dotfiles-wm/aerospace-workspaces.json'
 MINIMIZED = Path.home() / '.local/state/dotfiles-wm/aerospace-minimized.txt'  # read by the bar
+SPLITS = Path.home() / '.local/state/dotfiles-wm/aerospace-splits.json'
+# Held while windows are moved and joined, so settle never sees a half-made
+# split and takes it for one the user chose.
+TREE_LOCK = Path.home() / '.local/state/dotfiles-wm/aerospace-tree.lock'
 FORGET_AFTER = 24 * 3600  # a window minimized longer than this opens where you are
 
 
@@ -96,27 +110,65 @@ def paired(window_id, workspace):
     return not (same(q, p) and (abs(q[0] - p[0]) <= 2 or abs(q[1] - p[1]) <= 2))
 
 
-def primed_root(wide):
-    # The second window's join flips the root, so start opposite the shape wanted:
-    # stacked on a wide monitor (pair ends side by side), side by side on a tall one.
-    return 'v_tiles' if wide else 'h_tiles'
+def opposite(root):
+    return 'v_tiles' if root == 'h_tiles' else 'h_tiles'
 
 
-def prime():
-    monitors = {m['monitor-id']: m['monitor-appkit-nsscreen-screens-id'] for m in json.loads(aerospace(
-        'list-monitors', '--json', '--format', '%{monitor-id} %{monitor-appkit-nsscreen-screens-id}'))}
-    shapes = None  # read only when a workspace needs priming; it costs an osascript run
+@contextmanager
+def tree_lock():
+    TREE_LOCK.parent.mkdir(parents=True, exist_ok=True)
+    with open(TREE_LOCK, 'w') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        yield
+
+
+def default_splits():
+    """Monitor id -> split of a workspace the user has not turned."""
+    shapes = screen_shapes()
+    monitors = json.loads(aerospace('list-monitors', '--json', '--format',
+                                    '%{monitor-id} %{monitor-appkit-nsscreen-screens-id}'))
+    return {m['monitor-id']: 'h_tiles' if shapes.get(m['monitor-appkit-nsscreen-screens-id'], True) else 'v_tiles'
+            for m in monitors}
+
+
+def settle():
+    """Give every workspace its split; call with the tree lock held."""
+    remembered = load_json(SPLITS)
+    # Windows and root in one answer, so a change in between can't look like a toggle.
+    windows, roots = {}, {}
+    for row in json.loads(aerospace('list-windows', '--all', '--json', '--format',
+                                    '%{window-id} %{workspace} %{window-layout} %{workspace-root-container-layout}')):
+        if row['window-layout'] in TILED:
+            windows.setdefault(row['workspace'], []).append(row['window-id'])
+            roots[row['workspace']] = row['workspace-root-container-layout']
+    defaults = None  # read only when needed; it costs an osascript run
+    splits = {}
     for row in json.loads(aerospace('list-workspaces', '--all', '--json', '--format',
                                     '%{workspace} %{monitor-id} %{workspace-root-container-layout}')):
-        # Empty ones too: a new app can open its first two windows before the
-        # poller has seen the first, so the workspace must be ready in advance.
-        if len(tiled(row['workspace'])) > 1:
-            continue
-        shapes = shapes if shapes is not None else screen_shapes()
-        wide = shapes.get(monitors.get(row['monitor-id'], 0), True)
-        want = primed_root(wide)
-        if row['workspace-root-container-layout'] != want:
-            aerospace('layout', '--workspace', row['workspace'], '--root', want)
+        workspace = row['workspace']
+        ids = sorted(windows.get(workspace, []))
+        root = roots.get(workspace, row['workspace-root-container-layout'])
+        entry = remembered.get(workspace)
+        split = entry.get('split') if entry and ids else None
+        want = root
+        if len(ids) > 1 and root not in TOWARD:
+            # An accordion (Cmd+comma). Leave it, and keep the split it came from.
+            want = entry.get('root') if entry else None
+        elif len(ids) > 1 and (not entry or entry['windows'] == ids):
+            if entry and entry.get('root') in TOWARD and entry['root'] != root:
+                split = root
+        else:
+            if not split:
+                defaults = defaults if defaults is not None else default_splits()
+            want = split or defaults.get(row['monitor-id'], 'h_tiles')
+            # Empty and single-window workspaces start opposite the split wanted, as
+            # the second window's join flips the root. Empty ones too: a new app can
+            # open its first two windows before the poller has seen the first.
+            want = want if len(ids) > 1 else opposite(want)
+            if root != want:
+                aerospace('layout', '--workspace', workspace, '--root', want)
+        splits[workspace] = {'windows': ids, 'root': want, **({'split': split} if split else {})}
+    write_atomically(SPLITS, json.dumps(splits))
 
 
 def walk_in(window_id, workspace, already, laid_out):
@@ -164,9 +216,9 @@ def tile(window_id):
         walk_in(window_id, row['workspace'], len(tiled(row['workspace'])) - 1, True)
 
 
-def load_memory():
+def load_json(path):
     try:
-        data = json.loads(MEMORY.read_text())
+        data = json.loads(path.read_text())
         return data if isinstance(data, dict) else {}
     except (OSError, ValueError):
         return {}
@@ -185,7 +237,7 @@ def changed_locked():
     now = time.time()
     rows = json.loads(aerospace('list-windows', '--all', '--json',
                                 '--format', '%{window-id} %{workspace} %{window-layout} %{app-name}'))
-    memory = {id: entry for id, entry in load_memory().items()
+    memory = {id: entry for id, entry in load_json(MEMORY).items()
               if isinstance(entry, dict) and now - entry.get('at', 0) < FORGET_AFTER}
     returned = []
     for row in rows:
@@ -202,11 +254,12 @@ def changed_locked():
                                          'at': now, 'present': True}
     for row, home in returned:
         memory[str(row['window-id'])]['workspace'] = home
-    # The quick, visible work first: a returning window goes home, and empty or
-    # single-window workspaces are primed before the next window can arrive.
-    for row, home in returned:
-        restore(row['window-id'], home, row['window-layout'])
-    prime()
+    # The quick, visible work first: a returning window goes home, and every
+    # workspace gets its split before the next window can arrive.
+    with tree_lock():
+        for row, home in returned:
+            restore(row['window-id'], home, row['window-layout'])
+        settle()
     # A vanished window is minimized only if its app reports a minimized window for
     # it. Apps such as GitHub Desktop or Spotify keep a closed window alive in
     # WindowServer; those, and windows of quit apps, are forgotten. Only running
@@ -260,15 +313,20 @@ def restore(window_id, home, layout):
 
 def main(argv):
     if argv[:1] == ['send'] and len(argv) in (2, 3) and argv[2:] in ([], ['--follow']):
-        send(argv[1], argv[2:] == ['--follow'])
+        with tree_lock():
+            send(argv[1], argv[2:] == ['--follow'])
+            settle()
     elif argv[:1] == ['tile'] and len(argv) == 2 and argv[1].isdigit():
-        tile(int(argv[1]))
-    elif argv == ['prime']:
-        prime()
+        with tree_lock():
+            tile(int(argv[1]))
+            settle()
+    elif argv == ['settle']:
+        with tree_lock():
+            settle()
     elif argv == ['changed']:
         changed()
     else:
-        sys.exit('Usage: aerospace-place.py prime | changed | tile ID | send WORKSPACE|prev|next [--follow]')
+        sys.exit('Usage: aerospace-place.py settle | changed | tile ID | send WORKSPACE|prev|next [--follow]')
 
 
 if __name__ == '__main__':

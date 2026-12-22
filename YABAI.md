@@ -236,7 +236,8 @@ binary space partitioning and no events for several of these cases.
 
 | yabai behaviour | AeroSpace implementation |
 |---|---|
-| bsp: each new window takes half of the focused one, alternating directions | The catch-all `on-window-detected` callback joins the new window with its neighbour before it is drawn (left when side by side, up when stacked). Rules cannot count windows, so `aerospace-place.py prime` gives empty and one-window workspaces the opposite root orientation and the second window's join flips it. |
+| bsp: each new window takes half of the focused one, alternating directions | The catch-all `on-window-detected` callback joins the new window with its neighbour before it is drawn (left when side by side, up when stacked). Rules cannot count windows, so `aerospace-place.py settle` gives empty and one-window workspaces the opposite root orientation and the second window's join flips it. |
+| Side by side unless you turn it; the split you chose stays | AeroSpace keeps no split setting: closing one of three windows, or a window arriving without a join (monitor move, unminimize), leaves two stacked. `aerospace-place.py settle` puts the workspace's split back when its windows change. When the same windows are split another way, you did it (Cmd+J, or filling a side), so it is remembered in `~/.local/state/dotfiles-wm/aerospace-splits.json` until the workspace empties. Cmd+comma stacks are left alone. |
 | Cmd+Shift+1-9 (and workspace mode Shift+arrows) keep the bsp shape | `aerospace-place.py send` moves the window and joins it level by level into the smallest corner. A moved window lands at the end of the workspace and gets no callback. |
 | Cmd+Shift+arrows swap, then fill a side, then cross monitors | `wm-direction.py aerospace`: AeroSpace's swap, then flatten and move at an edge. |
 | A window back from minimize returns to its own Space | AeroSpace forgets minimized windows and puts them on the focused workspace when they return. `aerospace-place.py changed` remembers each window's workspace and moves a returning window home, then follows it. |
@@ -246,7 +247,7 @@ binary space partitioning and no events for several of these cases.
 | Reset layout (Hyper+D, service R) | Returns a stacked group to tiles and balances sizes, keeping the bsp tree. |
 
 `aerospace-poll.sh` lists the windows and running apps twice a second. When
-anything changes it runs `aerospace-place.py changed`, which primes
+anything changes it runs `aerospace-place.py changed`, which settles
 workspaces, returns unminimized windows, records minimized ones and refreshes
 the bar. `wm.sh` starts it with AeroSpace. Both profiles use `config-version = 2`
 and list workspaces 1-9 in `persistent-workspaces`, because version 2 no longer
