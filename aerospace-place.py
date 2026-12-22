@@ -77,7 +77,8 @@ def split_in():
     another window. Joining a window splits it. Joining a group only moves this one
     into the group, beside the window used last there, so join again: that one, or
     the next if this came first. In a pair the second join changes nothing. Alone
-    with one window the pair must not turn, and resizing by 0 fails only then."""
+    with one window the pair must not turn, and resizing by 0 fails only then.
+    AeroSpace carries fullscreen (Cmd+F) along, which would hide the split."""
     layouts = {'h_tiles': 'width', 'v_tiles': 'height'}
     cases = []
     for root, size in layouts.items():
@@ -85,7 +86,7 @@ def split_in():
         cases.append(f'test %{{window-parent-container-layout}} = {root} && ('
                      f'join-with {back} && (resize {size} +0 || layout {root}); '
                      f'test %{{window-layout}} = {other} && join-with {TOWARD[other]} || join-with {AWAY[back]}; true)')
-    return ' || '.join(cases) + ' || true'
+    return 'fullscreen off; ' + ' || '.join(cases) + ' || true'
 
 
 def keep_split(left, root):
@@ -530,7 +531,7 @@ def carry(drag, display, at):
             'along': along, 'border': ends[0] + (ends[1] - ends[0]) * a / (a + b)}
     held['second'] = at[along] >= held['border']
     left = {i: layout for i, layout in drag['shown'].get(source, {}).items() if i != id}
-    keep = keep_split(left, roots.get(source))
+    keep = [f'fullscreen off --window-id {id}', *keep_split(left, roots.get(source))]
     if len(others) > 2:
         split_under(id, target, drag['shown'][target], f, at, keep)
         return held

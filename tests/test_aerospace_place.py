@@ -235,7 +235,7 @@ class SendTests(unittest.TestCase):
                 if expected:
                     command, window = evals[0]
                     self.assertEqual(window, 9)
-                    self.assertTrue(command.startswith(expected), command)
+                    self.assertTrue(command.startswith(expected + 'fullscreen off; '), command)
                     self.assertIn('(resize --window-id 5 width +0 || layout --window-id 5 h_tiles)', command)
 
 
