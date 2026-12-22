@@ -254,6 +254,13 @@ the bar. `wm.sh` starts it with AeroSpace. Both profiles use `config-version = 2
 and list workspaces 1-9 in `persistent-workspaces`, because version 2 no longer
 infers them from the bindings.
 
+AeroSpace hides a workspace by parking its windows past a bottom corner of the
+screen, and each app moves its own, so a switch takes about 50 ms rather than
+being instant. Nothing of ours may query AeroSpace during one: every command
+makes it re-read the focused window from macOS, and a stale answer flips it back
+to the old workspace and forward again. `aerospace-retile.sh workspace` leaves a
+stamp on each switch, and the refreshes, poller, watcher and bar wait for it.
+
 Not matched: Alt+drag to move or resize (AeroSpace has no mouse modifier),
 insertion mode (AeroSpace's merge mode differs), and native Spaces features such
 as Mission Control and swipes, which don't match AeroSpace's virtual workspaces.

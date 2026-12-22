@@ -87,12 +87,16 @@ end)
 -- (no output) left the flag set and froze the chip until the bar reloaded.
 -- The trailing echo makes sure there is always output.
 local float_generation, float_shown = 0, nil
-local function update_float()
+local function update_float(env)
   float_generation = float_generation + 1
   local request = float_generation
+  -- An app or workspace switch: ask AeroSpace afterwards, as a query during the
+  -- switch can flip it back (see aerospace-retile.sh).
+  local sender = env and env.SENDER
+  local delay = (sender == "front_app_switched" or sender == "aerospace_workspace_change") and "sleep 0.5; " or ""
   sbar.exec('export PATH="$PATH:/opt/homebrew/bin"; if pgrep -xq yabai; then '
     .. 'yabai -m query --windows is-floating,has-fullscreen-zoom --window 2>/dev/null; '
-    .. 'else aerospace list-windows --focused --format "%{window-layout} %{window-is-fullscreen}" 2>/dev/null; fi; echo .',
+    .. 'else ' .. delay .. 'aerospace list-windows --focused --format "%{window-layout} %{window-is-fullscreen}" 2>/dev/null; fi; echo .',
     function(result)
       if request ~= float_generation then return end
       local text = type(result) == "string" and result or ""

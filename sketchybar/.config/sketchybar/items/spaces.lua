@@ -189,8 +189,8 @@ end)
 local space_window_observer = sbar.add("item", { drawing = false, updates = true })
 local ICONS_COMMAND = "aerospace list-windows --all --format '%{window-id}|%{workspace}|%{app-name}|%{window-layout}|%{window-is-fullscreen}' 2>/dev/null; "
   .. 'cat "$HOME/.local/state/dotfiles-wm/aerospace-minimized.txt" 2>/dev/null'
-local function update_workspace_icons()
-  sbar.exec(ICONS_COMMAND, function(result)
+local function update_workspace_icons(delay)
+  sbar.exec((delay or "") .. ICONS_COMMAND, function(result)
     if type(result) ~= "string" then return end
     local windows = {}
     for line in result:gmatch("[^\r\n]+") do
@@ -251,7 +251,9 @@ end
 -- refresh when aerospace-poll.sh sees the window list change.
 space_window_observer:subscribe({ "aerospace_workspace_change", "aerospace_windows_change" },
   function(env)
-    update_workspace_icons()
+    -- After a switch, not during it: a query then can flip it back (see
+    -- aerospace-retile.sh). The pills' highlight doesn't wait for this.
+    update_workspace_icons(env.SENDER == "aerospace_workspace_change" and "sleep 0.5; " or nil)
   end)
 
 -- workspace_to_display above is resolved once at load, so a display appearing or

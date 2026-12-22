@@ -30,6 +30,8 @@ while true; do
         /usr/bin/python3 "$HOME/dotfiles/aerospace-place.py" watch &
         watcher=$!
     fi
+    # A query during a workspace switch can flip it back; see aerospace-retile.sh.
+    [ -z "$(find "${TMPDIR:-/tmp}/aerospace-switching" -mtime -1s 2>/dev/null)" ] || continue
     front=$(lsappinfo info -only bundleid "$(lsappinfo front)" 2>/dev/null)
     case "$front" in *"$SKIP_FRONTMOST"*) continue ;; esac
     # The same refresh notices a window opening, closing, moving or changing

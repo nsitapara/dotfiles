@@ -584,7 +584,7 @@ def watch():
     Between events it only reads the mouse button and cursor, which costs no app anything."""
     parent, events = os.getppid(), None
     pressed = display = drag = held = None  # where the button went down; the monitor; what is dragged
-    crossed = False
+    crossed, workspace, due = False, None, None  # due: when to settle after a focus change
     # Once: aerospace-poll.sh and launchd both send it.
     signal.signal(signal.SIGTERM, lambda *_: (signal.signal(signal.SIGTERM, signal.SIG_IGN), sys.exit()))
     atexit.register(lambda: events and events.kill())
@@ -621,11 +621,19 @@ def watch():
                 crossed = False
             # A closed or moved window hands the focus on.
             if select.select([events.stdout], [], [], 0.01 if down else 0.05)[0]:
-                if not os.read(events.stdout.fileno(), 65536):
+                news = os.read(events.stdout.fileno(), 65536)
+                if not news:
                     events.wait()  # AeroSpace stopped or is restarting.
                     events = None
                     time.sleep(2)
                     continue
+                seen = json.loads(news.splitlines()[-1]).get('workspace')
+                # Not during a workspace switch: a query then can flip it back
+                # (see aerospace-retile.sh). Nothing has moved there anyway.
+                due = time.monotonic() + (0 if seen == workspace else 0.5)
+                workspace = seen
+            if due and time.monotonic() >= due:
+                due = None
                 with tree_lock():
                     settle()
         except (subprocess.CalledProcessError, ValueError, KeyError, OSError) as error:
@@ -638,7 +646,8 @@ def main(argv):
     if argv[:1] == ['send'] and (len(where) == 1 or where in (['--monitor', 'next'], ['--monitor', 'prev'])):
         with tree_lock():
             send(where[-1], follow, monitor=len(where) == 2)
-            settle()
+            if not follow:
+                settle()  # Else watch does, once the switch is over.
     elif argv[:1] in (['tile'], ['float']) and len(argv) == 2 and argv[1].isdigit():
         with tree_lock():
             (tile if argv[0] == 'tile' else float_)(int(argv[1]))
