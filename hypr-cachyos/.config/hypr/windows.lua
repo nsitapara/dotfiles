@@ -32,8 +32,9 @@ o.window({ class = "^steam$", title = "^Friends List$" }, { size = { 460, 800 } 
 o.window("^steam_app_\\d+$", { float = true, idle_inhibit = "fullscreen" })
 o.window({ content = "game" }, { idle_inhibit = "fullscreen" })
 o.window("^steam_app_1174180$", { fullscreen = true })
--- Dota 2 on the LG monitor, regardless of the focused monitor.
-o.window("^dota2$", { monitor = "DP-1" })
+-- Dota 2 on the LG monitor, regardless of the focused monitor. The mouse stays in it until
+-- the focus moves with a key, such as Super+2 or Ctrl+Alt+Tab.
+o.window("^dota2$", { monitor = "DP-1", confine_pointer = true })
 
 hl.layer_rule({
   name = "noctalia",
