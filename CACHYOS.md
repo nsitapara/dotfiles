@@ -33,6 +33,20 @@ sudo ufw allow from 192.168.1.0/24 to any port 53317 proto udp comment LocalSend
 # https://github.com/Recol/DLSS-Updater/releases and `flatpak install --user` it.
 ```
 
+To unlock the keyring at login, so apps don't ask for its password, add the two
+`pam_gnome_keyring` lines to `/etc/pam.d/greetd` (back it up first). The leading `-` and
+`optional` mean a missing keyring can't block the login:
+
+```
+auth       include      system-local-login
+-auth      optional     pam_gnome_keyring.so
+account    include      system-local-login
+session    include      system-local-login
+-session   optional     pam_gnome_keyring.so auto_start
+```
+
+If it still asks, tick "Automatically unlock this keyring whenever I'm logged in" once.
+
 Super+K lists every key. A key for an app that isn't installed shows a notification.
 
 ## Omarchy keys without an equivalent here
