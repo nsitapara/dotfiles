@@ -115,7 +115,7 @@ group_by_workspace = true
 show_workspace_label = true
 hide_empty_workspaces = false
 focused_color = "primary"
-occupied_color = "on_surface"
+occupied_color = "outline_variant"
 empty_color = "outline_variant"
 
 [widget.spacer_1]
