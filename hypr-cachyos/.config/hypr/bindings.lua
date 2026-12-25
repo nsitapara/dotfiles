@@ -32,8 +32,17 @@ o.bind("SUPER + SHIFT + ALT + X", "X Post", o.webapp("https://x.com/compose/post
 
 -- ── Shell ──────────────────────────────────────────────────────────────────
 
-o.bind("SUPER + SPACE", "Launcher", o.shell("panel-toggle launcher"))
-o.bind("SUPER + ALT + SPACE", "Apps", o.shell("panel-toggle launcher"))
+-- Always on the LG. Noctalia opens it on the focused monitor, so focus that first.
+local function launcher()
+  -- Without moving the mouse there.
+  local no_warps = hl.get_config("cursor.no_warps")
+  hl.config({ cursor = { no_warps = true } })
+  hl.dispatch(hl.dsp.focus({ monitor = "DP-1" }))
+  hl.config({ cursor = { no_warps = no_warps } })
+  hl.dispatch(hl.dsp.exec_cmd(o.shell("panel-toggle launcher")))
+end
+o.bind("SUPER + SPACE", "Launcher", launcher)
+o.bind("SUPER + ALT + SPACE", "Apps", launcher)
 o.bind("SUPER + CTRL + SPACE", "Control center", o.shell("panel-toggle control-center"))
 o.bind("SUPER + CTRL + O", "Control center", o.shell("panel-toggle control-center"))
 o.bind("CTRL + TAB", "Window switcher", o.shell("window-switcher"))
