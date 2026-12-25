@@ -50,7 +50,29 @@ settings_show_advanced = true
     [shell.greeter_sync]
     auto_sync = false
 
+    # Like Raycast: the search field on top, and a plain list under it.
+    [shell.launcher]
+    layout = "simple"
+    search_position = "top"
+    app_grid = false
+    categories = false
+    show_app_origin_indicator = false
+    width = 680
+
+    # Open windows also show up in the search.
+    [shell.launcher.providers.windows]
+    prefix = "windows"
+    global = true
+
+    # Show shut down, reboot and lock when typing in the launcher, without the /session prefix.
+    [shell.launcher.providers.session]
+    prefix = "session"
+    global = true
+
     [shell.panel]
+    # Floating, since attached panels go see-through with the bar.
+    control_center_placement = "floating"
+    wallpaper_placement = "floating"
     open_near_click_control_center = true
     session_placement = "floating"
     session_position = "center"
@@ -91,6 +113,8 @@ settings_show_advanced = true
 
     [[shell.session.actions]]
     action = "shutdown"
+    # "Power" is in the name so that the launcher finds it by either word.
+    label = "Power Off / Shut Down"
     countdown_seconds = 3.0
     enabled = true
     shortcut = "5"
@@ -125,6 +149,9 @@ type = "felipeartur/ai-usagebar:bar"
 visualization = "gauge"
 provider_limit = 2
 auto_providers = [ "anthropic", "openai" ]
+
+[plugin_settings."felipeartur/ai-usagebar"]
+panel_placement = "floating"
 
 [widget.clock]
 capsule = true
