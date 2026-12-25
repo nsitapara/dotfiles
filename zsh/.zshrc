@@ -94,3 +94,6 @@ if [[ ! -d /usr/share/omarchy-zsh ]]; then
   done
   unset plugin
 fi
+
+# Antigravity CLI (agy) and other user-installed commands
+export PATH="$HOME/.local/bin:$PATH"
