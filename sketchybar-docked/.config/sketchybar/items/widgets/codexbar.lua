@@ -6,10 +6,11 @@ if version_file then version_file:close() end
 local version = version_xml:match("<key>ProductVersion</key>%s*<string>(%d+)") or "0"
 local native_items = (tonumber(version:match("^%d+")) or 0) >= 27
 local items = {}
--- Antigravity has no usage page to open; its card has no click action.
+-- gemini.google.com/usage is the Gemini app's separate quota, not Antigravity's.
 local usage_pages = {
   claude = "https://claude.ai/settings/usage",
   codex = "https://chatgpt.com/codex/settings/usage",
+  antigravity = "https://antigravity.google.com/remote?settingsOpen=true&settingsScreen=Usage",
 }
 local provider_icons = { codex = ":openai:", claude = ":claude:", antigravity = ":antigravity:" }
 local provider_colors = { claude = colors.orange, antigravity = colors.blue }
@@ -33,8 +34,8 @@ local function click_script(provider, alias_name)
   if not native_items then
     return '"$CONFIG_DIR/helpers/menus/bin/menus" -s "' .. alias_name .. '"'
   end
-  if usage_pages[provider] then return "open " .. usage_pages[provider] end
-  return nil
+  -- Quoted: an unquoted & would cut the link short in the shell.
+  return "open '" .. usage_pages[provider] .. "'"
 end
 
 for _, provider in ipairs(providers) do

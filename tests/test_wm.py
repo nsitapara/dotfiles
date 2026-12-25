@@ -156,6 +156,11 @@ class WmTests(unittest.TestCase):
         scripts.mkdir()
         shutil.copy2(ROOT / "scripts/wm-lifecycle.sh", scripts / "wm-lifecycle.sh")
         (scripts / "wm-session.py").write_text("pass\n")
+        (scripts / "wm").mkdir()
+        collapse = scripts / "wm/collapse-desktops.sh"
+        collapse.write_text('#!/bin/bash\necho \'["collapse-desktops"]\' >> "$WM_TEST_ROOT/calls.jsonl"\n'
+                            'exit "${WM_TEST_COLLAPSE_EXIT:-0}"\n')
+        collapse.chmod(0o755)
         (scripts / "wm-bar.py").write_text("import os,pathlib,sys\npathlib.Path(os.environ['WM_TEST_ROOT'],'bar-backend').write_text(sys.argv[1])\n")
         helpers = self.path / "yabai/.config/yabai/scripts"
         helpers.mkdir(parents=True)
@@ -213,6 +218,20 @@ class WmTests(unittest.TestCase):
                 self.assertEqual(actual, expected)
                 self.assertEqual((self.path/'bar-backend').read_text(),target)
 
+    def test_aerospace_start_merges_desktops_first(self):
+        for exit_code in ("0", "1"):  # A failed merge warns but does not stop the switch.
+            with self.subTest(exit_code=exit_code):
+                self.env["WM_TEST_COLLAPSE_EXIT"] = exit_code
+                self.run_wm("yabai")
+                (self.path / "calls.jsonl").write_text("")
+                result = self.run_wm("aerospace")
+                names = [json.loads(line) for line in (self.path / "calls.jsonl").read_text().splitlines()]
+                merge = names.index(["collapse-desktops"])
+                start = next(i for i, c in enumerate(names) if c[0] == "open" and "AeroSpace" in c)
+                self.assertLess(merge, start)
+                self.assertIn("AeroSpace", self.state["running"])
+                self.assertEqual("Mission Control" in result.stderr, exit_code == "1")
+
     def test_failed_aerospace_start_restores_yabai(self):
         self.run_wm('yabai')
         self.state['fail_start'] = 'AeroSpace'
@@ -229,8 +248,16 @@ class WmTests(unittest.TestCase):
         self.run_wm("yabai")
         self.assertEqual(len([c for c in self.calls("launchctl") if c[1] == "submit"]), 2)
         self.run_wm("aerospace")
-        self.assertEqual(set(self.state["running"]), {"AeroSpace", "sketchybar"})
-        self.assertEqual(self.state["jobs"], [])
+        self.assertEqual(set(self.state["running"]), {"AeroSpace", "aerospace-poll", "sketchybar"})
+        self.assertEqual(self.state["jobs"], ["local.dotfiles.aerospace-poll"])
+        # Already active: the poller job comes back if something removed it.
+        self.state["jobs"].remove("local.dotfiles.aerospace-poll")
+        self.state["running"].remove("aerospace-poll"); self.save()
+        self.run_wm("aerospace")
+        self.assertEqual(self.state["jobs"], ["local.dotfiles.aerospace-poll"])
+        self.run_wm("yabai")  # yabai never keeps the AeroSpace poller.
+        self.assertNotIn("local.dotfiles.aerospace-poll", self.state["jobs"])
+        self.assertNotIn("aerospace-poll", self.state["running"])
         self.assertFalse(any("--start-service" in c for c in self.calls("yabai") + self.calls("skhd")))
 
     def test_start_waits_for_usable_spaces_before_shortcuts(self):
@@ -255,8 +282,8 @@ class WmTests(unittest.TestCase):
     def test_profile_failure_rolls_back_startup(self):
         self.env["WM_TEST_PROFILE_EXIT"] = "1"
         self.run_wm("yabai", success=False)
-        self.assertEqual(self.state["jobs"], [])
-        self.assertEqual(set(self.state["running"]), {"AeroSpace", "sketchybar"})
+        self.assertEqual(self.state["jobs"], ["local.dotfiles.aerospace-poll"])  # AeroSpace is back, with its poller
+        self.assertEqual(set(self.state["running"]), {"AeroSpace", "aerospace-poll", "sketchybar"})
 
     def test_disabled_separate_spaces_does_not_quit_aerospace(self):
         self.state["prefs"]["spans-displays"] = 1
@@ -275,8 +302,8 @@ class WmTests(unittest.TestCase):
         self.state["fail_start"] = "skhd"
         self.save()
         self.run_wm("yabai", success=False)
-        self.assertEqual(self.state["jobs"], [])
-        self.assertEqual(set(self.state["running"]), {"AeroSpace", "sketchybar"})
+        self.assertEqual(self.state["jobs"], ["local.dotfiles.aerospace-poll"])  # AeroSpace is back, with its poller
+        self.assertEqual(set(self.state["running"]), {"AeroSpace", "aerospace-poll", "sketchybar"})
 
     def test_desktop_setup_failure_keeps_yabai_with_existing_desktops(self):
         self.env["WM_TEST_SETUP_EXIT"] = "1"
@@ -296,7 +323,7 @@ class WmTests(unittest.TestCase):
         self.save()
         result = self.run_wm("yabai", success=False)
         self.assertIn("could not load its shortcuts", result.stderr)
-        self.assertEqual(self.state["jobs"], [])
+        self.assertEqual(self.state["jobs"], ["local.dotfiles.aerospace-poll"])  # AeroSpace is back, with its poller
         self.assertIn("AeroSpace", self.state["running"])
 
     def test_old_skhd_errors_do_not_fail_new_start(self):
@@ -309,15 +336,15 @@ class WmTests(unittest.TestCase):
         self.state["config_failure"] = True
         self.save()
         self.run_wm("yabai", success=False)
-        self.assertEqual(self.state["jobs"], [])
+        self.assertEqual(self.state["jobs"], ["local.dotfiles.aerospace-poll"])  # AeroSpace is back, with its poller
         self.assertIn("AeroSpace", self.state["running"])
 
     def test_quit_failure_does_not_start_yabai(self):
         self.state["quit_failure"] = True
         self.save()
         self.run_wm("yabai", success=False)
-        self.assertEqual(self.state["jobs"], [])
-        self.assertFalse(any(c[1] == "submit" for c in self.calls("launchctl")))
+        self.assertEqual([j for j in self.state["jobs"] if "aerospace" not in j], [])
+        self.assertFalse(any(c[1] == "submit" and "aerospace" not in c[3] for c in self.calls("launchctl")))
 
     def test_existing_external_skhd_is_preserved(self):
         self.state["running"].append("skhd")

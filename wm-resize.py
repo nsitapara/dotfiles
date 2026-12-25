@@ -40,12 +40,56 @@ def resize(wm, axis, delta):
     wm.window(selected['id'], '--resize', f'{edge}:{offsets}')
 
 
+# AeroSpace's resize refuses floating windows (AeroSpace issue #9); its bindings
+# send only those here. As in yabai, a floating window grows from its right or
+# bottom edge. Accessibility finds the window by the frame WindowServer reports
+# for AeroSpace's window id, so a focus change cannot resize another window.
+AEROSPACE_FLOATING = '''
+ObjC.import("CoreGraphics");
+function run(argv) {
+    var id = parseInt(argv[0]), pid = parseInt(argv[1]), axis = argv[2], delta = parseInt(argv[3]);
+    var cg = ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo($.kCGWindowListOptionIncludingWindow, id)))[0];
+    if (!cg || cg.kCGWindowOwnerPID !== pid) throw Error("Window is gone");
+    var b = cg.kCGWindowBounds;
+    var proc = Application("System Events").processes.whose({unixId: pid})[0];
+    var win = proc.windows().find(function (w) { try {
+        var p = w.position(), z = w.size();
+        return Math.abs(p[0] - b.X) <= 2 && Math.abs(p[1] - b.Y) <= 2 &&
+               Math.abs(z[0] - b.Width) <= 2 && Math.abs(z[1] - b.Height) <= 2;
+    } catch (e) { return false; } });
+    if (!win) throw Error("Window focus changed; retry");
+    var w = Math.max(100, b.Width + (axis === "width" ? delta : 0));
+    var h = Math.max(100, b.Height + (axis === "height" ? delta : 0));
+    win.size = [w, h];
+}
+'''
+
+
+def resize_aerospace_floating(axis, delta):
+    import json
+    import subprocess
+    rows = json.loads(subprocess.run(
+        ['aerospace', 'list-windows', '--focused', '--json', '--format',
+         '%{window-id} %{app-pid} %{window-layout}'],
+        capture_output=True, text=True, check=True).stdout)
+    if not rows or rows[0]['window-layout'] != 'floating':
+        return
+    subprocess.run(['/usr/bin/osascript', '-l', 'JavaScript', '-e', AEROSPACE_FLOATING,
+                    str(rows[0]['window-id']), str(rows[0]['app-pid']), axis, str(delta)],
+                   capture_output=True, text=True, check=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--aerospace', action='store_true',
+                        help='resize the focused AeroSpace floating window')
     parser.add_argument('axis', choices=['width', 'height'])
     parser.add_argument('delta', type=int)
     args = parser.parse_args()
     os.environ['PATH'] += ':/opt/homebrew/bin:/usr/local/bin'
+    if args.aerospace:
+        resize_aerospace_floating(args.axis, args.delta)
+        return
     spec = importlib.util.spec_from_file_location('wm_direction', Path(__file__).with_name('wm-direction.py'))
     wm = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(wm)
@@ -62,6 +106,6 @@ def main():
 if __name__ == '__main__':
     try:
         main()
-    except (RuntimeError, OSError, ValueError, KeyError) as error:
+    except (RuntimeError, OSError, ValueError, KeyError, __import__('subprocess').CalledProcessError) as error:
         print('Window resize: ' + str(error), file=sys.stderr)
         sys.exit(1)

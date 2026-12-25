@@ -20,9 +20,9 @@ function restoreFrame(saved, area, scale) {
 function run() {
     ObjC.import('Cocoa');
     ObjC.import('CoreGraphics');
-    function command(args) {
+    function command(args, path) {
         const task = $.NSTask.alloc.init, out = $.NSPipe.pipe, err = $.NSPipe.pipe;
-        task.launchPath = '/opt/homebrew/bin/aerospace';
+        task.launchPath = path || '/opt/homebrew/bin/aerospace';
         task.arguments = args;
         task.standardOutput = out; task.standardError = err;
         task.launch;
@@ -34,18 +34,41 @@ function run() {
         }
         return $.NSString.alloc.initWithDataEncoding(data, $.NSUTF8StringEncoding).js;
     }
+    // In one step with what it does to the other tiles, so they move once.
+    const place = action => command([$.NSHomeDirectory().js + '/dotfiles/aerospace-place.py', action, String(id)], '/usr/bin/python3');
     const rows = JSON.parse(command(['list-windows', '--focused', '--json', '--format',
         '%{window-id} %{window-layout} %{app-pid} %{window-is-fullscreen}']));
     if (!rows.length) return;
     const selected = rows[0], id = selected['window-id'], pid = selected['app-pid'];
     if (selected['window-is-fullscreen']) throw Error('Leave fullscreen before toggling floating');
-    const proc = Application('System Events').processes.whose({unixId: pid})[0];
-    const win = proc.attributes.byName('AXFocusedWindow').value();
-    const pos = win.position(), size = win.size();
-    const cg = ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo($.kCGWindowListOptionIncludingWindow, id)))[0];
-    if (!cg || cg.kCGWindowOwnerPID !== pid ||
-        Math.abs(cg.kCGWindowBounds.X - pos[0]) > 2 || Math.abs(cg.kCGWindowBounds.Y - pos[1]) > 2 ||
-        Math.abs(cg.kCGWindowBounds.Width - size[0]) > 2 || Math.abs(cg.kCGWindowBounds.Height - size[1]) > 2) {
+    // The frame comes from WindowServer by AeroSpace's window id. The app's
+    // AXFocusedWindow is empty while the window floats, which broke unfloating.
+    function currentFrame() {
+        const cg = ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo($.kCGWindowListOptionIncludingWindow, id)))[0];
+        if (!cg || cg.kCGWindowOwnerPID !== pid) throw Error('Window is gone; retry the float shortcut');
+        const b = cg.kCGWindowBounds;
+        return {pos: [b.X, b.Y], size: [b.Width, b.Height]};
+    }
+    const {pos, size} = currentFrame();
+    // Only floating needs the Accessibility window, to place it: the app's window
+    // with the frame WindowServer reports for this id right now, so a focus change
+    // in between cannot move another one. Floating changes the frame, so after it
+    // the frame is read again, retrying while AeroSpace settles it.
+    function accessibilityWindow() {
+        const proc = Application('System Events').processes.whose({unixId: pid})[0];
+        for (let attempt = 0; attempt < 10; attempt++) {
+            const now = currentFrame();
+            const same = w => {
+                try {
+                    const p = w.position(), s = w.size();
+                    return [p[0] - now.pos[0], p[1] - now.pos[1], s[0] - now.size[0], s[1] - now.size[1]]
+                        .every(d => Math.abs(d) <= 2);
+                } catch (_) { return false; }
+            };
+            const win = proc.windows().find(same);
+            if (win) return win;
+            delay(0.05);
+        }
         throw Error('Window focus changed; retry the float shortcut');
     }
     const primaryH = $.NSScreen.screens.js[0].frame.size.height;
@@ -73,17 +96,25 @@ function run() {
     if (selected['window-layout'] === 'floating') {
         cache[key] = {frame: {x:pos[0], y:pos[1], w:size[0], h:size[1]}, area:area, at:Date.now()/1000};
         Object.keys(cache).sort((a,b) => (cache[a].at || 0) - (cache[b].at || 0)).slice(0, -200).forEach(k => delete cache[k]);
-        $.NSFileManager.defaultManager.createDirectoryAtPathWithIntermediateDirectoriesAttributesError(directory, true, null, null);
+        // $() is nil. A JavaScript null arrives as NSNull, which crashed every unfloat.
+        $.NSFileManager.defaultManager.createDirectoryAtPathWithIntermediateDirectoriesAttributesError(directory, true, $(), $());
         if (!$(JSON.stringify(cache)).writeToFileAtomicallyEncodingError(path, true, $.NSUTF8StringEncoding, null)) {
             throw Error('Could not save floating window position');
         }
-        command(['layout', '--window-id', String(id), 'tiling']);
+        place('tile');
     } else {
         const frame = restoreFrame(cache[key], area, 0.8);
-        command(['layout', '--window-id', String(id), 'floating']);
+        accessibilityWindow();  // confirm the window before changing anything
+        place('float');
+        // System Events' handle goes stale once AeroSpace floats the window
+        // ("Can't get object"), so look the window up again to place it.
+        const win = accessibilityWindow();
         win.position = [frame.x, frame.y];
         win.size = [frame.w, frame.h];
-        win.position = [frame.x, frame.y];
+        // Resizing stales the handle again. The second position pass only
+        // corrects apps that move while resizing, so look the window up afresh
+        // and don't fail the toggle over it.
+        try { accessibilityWindow().position = [frame.x, frame.y]; } catch (_) {}
     }
 }
 

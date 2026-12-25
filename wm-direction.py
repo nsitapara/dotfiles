@@ -2,6 +2,8 @@
 """Swap a tiled neighbor, fill the edge, then cross to an adjacent monitor."""
 import argparse
 import fcntl
+from functools import lru_cache
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -245,18 +247,34 @@ def aerospace_monitor_target(monitor_id, direction, geometry):
     return neighbor(source, displays, direction)
 
 
+@lru_cache(None)
+def placement():
+    """aerospace-place.py, which knows how to keep the split of the workspace left behind."""
+    spec = importlib.util.spec_from_file_location('aerospace_place', Path(__file__).resolve().with_name('aerospace-place.py'))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 def cross_aerospace(selected, direction, geometry):
     target = aerospace_monitor_target(selected['monitor-id'], direction, geometry)
     if target:
+        id = selected['window-id']
+        # One command, however many steps: AeroSpace draws only the result.
         # The directional form inserts at the incoming edge of the root layout.
-        run('aerospace', 'move-node-to-monitor', '--window-id', selected['window-id'],
-            '--focus-follows-window', direction)
+        cross = f'move-node-to-monitor --window-id {id} --focus-follows-window {direction}'
         # Lift the root-level arrival onto its own side, with existing windows
         # grouped opposite it, matching yabai and avoiding narrow columns.
         opposite = {'left':'right','right':'left','up':'down','down':'up'}[direction]
-        run('aerospace', 'move', '--window-id', selected['window-id'],
-            '--boundaries', 'workspace', '--boundaries-action', 'create-implicit-container',
-            '--fail-if-fullscreen', '--fail-if-macos-native-fullscreen', opposite)
+        side = (f'move --window-id {id} --boundaries workspace --boundaries-action create-implicit-container '
+                f'--fail-if-fullscreen --fail-if-macos-native-fullscreen {opposite}')
+        # The side it gets follows the split that workspace has.
+        sides = [f'test %{{workspace-root-container-layout}} = {root} && ({side}; layout --root {root})'
+                 for root in ('h_tiles', 'v_tiles')]
+        os.environ['AEROSPACE_WINDOW_ID'] = str(id)  # the window test and layout are about
+        with placement().tree_lock():
+            steps = [' || '.join(sides + [side]), *placement().leaving(id)]
+            run('aerospace', 'eval', f"{cross} && ({'; '.join(steps)}; true)")
 
 
 def focus_aerospace(direction):
@@ -603,12 +621,11 @@ def aerospace(direction, id=None):
     if spans_side(dict(frame=frames[id]), windows, direction):
         cross_aerospace(selected, direction, geometry)
         return
-    run('aerospace', 'flatten-workspace-tree', '--workspace', workspace)
-    run('aerospace', 'layout', '--workspace', workspace, '--root',
-        'v_tiles' if direction in ('left', 'right') else 'h_tiles')
-    run('aerospace', 'move', '--window-id', id, '--boundaries', 'workspace',
-        '--boundaries-action', 'create-implicit-container',
-        '--fail-if-fullscreen', '--fail-if-macos-native-fullscreen', direction)
+    root = 'v_tiles' if direction in ('left', 'right') else 'h_tiles'
+    run('aerospace', 'eval', f'flatten-workspace-tree --workspace {workspace} && '
+        f'layout --workspace {workspace} --root {root} && '
+        f'move --window-id {id} --boundaries workspace --boundaries-action create-implicit-container '
+        f'--fail-if-fullscreen --fail-if-macos-native-fullscreen {direction}')
 
 
 def main():

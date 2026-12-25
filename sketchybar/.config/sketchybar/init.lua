@@ -6,6 +6,7 @@ sbar = require("sketchybar")
 
 -- Register custom aerospace event
 sbar.add("event", "aerospace_workspace_change")
+sbar.add("event", "aerospace_windows_change")
 
 -- Bundle the entire initial configuration into a single message to sketchybar
 sbar.begin_config()

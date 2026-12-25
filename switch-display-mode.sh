@@ -181,7 +181,9 @@ fi
 # the symlink, leaving the docked display assignments active on the laptop.
 if pgrep -x "sketchybar" > /dev/null; then
     sketchybar --reload "$HOME/.config/sketchybar/sketchybarrc"
-    for attempt in 1 2 3 4 5 6 7 8 9 10; do
+    # Up to 15 s: with the AeroSpace backend the reload takes about 10 s, and a
+    # shorter wait failed the switch and sent it back to yabai.
+    for _ in $(seq 30); do
         bar_config_matches && break
         sleep 0.5
     done

@@ -1,5 +1,11 @@
 # Reference: https://github.com/i3/i3/blob/next/etc/config
 
+config-version = 2
+# Workspaces that exist even when empty. Version 1 inferred these from the
+# bindings (1-9); version 2 defaults to none, which would drop empty ones that
+# the bar's pills and the display profiles' workspace-to-monitor moves expect.
+persistent-workspaces = ["1", "2", "3", "4", "5", "6", "7", "8", "9"]
+
 # Start AeroSpace at login
 start-at-login = false # Login startup is managed by ./wm.sh default; see YABAI.md.
 
@@ -10,19 +16,17 @@ after-startup-command = [
     # Run Sketchybar together with AeroSpace
     # sketchbar has a built-in detection of already running process,
     # so it won't be run twice on AeroSpace restart
-    # Catppuccin Mocha: Mauve (active) & Surface 2 (inactive)
-    'exec-and-forget borders active_color=0xffcba6f7 inactive_color=0xff585b70 width=8.0',
+    # Same as yabairc: the omarchy theme's colours, Catppuccin Mocha if no theme is set.
+    'exec-and-forget [ -r ~/.config/omarchy/current/borders.sh ] && . ~/.config/omarchy/current/borders.sh; borders active_color=${BORDER_ACTIVE:-0xffcba6f7} inactive_color=${BORDER_INACTIVE:-0xff585b70} width=${BORDER_WIDTH:-8.0}',
     'exec-and-forget sketchybar',
-    # 1s refresh poller — covers same-app window closes, which AeroSpace's async
-    # pipeline never notices on its own (#1615). See comments in the script.
-    'exec-and-forget $HOME/dotfiles/aerospace-poll.sh',
+    # aerospace-poll.sh runs as wm.sh's launchd job (local.dotfiles.aerospace-poll).
     'exec-and-forget $HOME/dotfiles/switch-display-mode.sh'
 ]
 
 # Notify Sketchybar about workspace change; re-poll aerospace so windows closed while
 # this workspace was in the background get re-tiled on arrival (see #1615 workaround below)
 exec-on-workspace-change = ['/bin/bash', '-c',
-    'sketchybar --trigger aerospace_workspace_change FOCUSED_WORKSPACE=$AEROSPACE_FOCUSED_WORKSPACE; $HOME/dotfiles/aerospace-retile.sh &'
+    'sketchybar --trigger aerospace_workspace_change FOCUSED_WORKSPACE=$AEROSPACE_FOCUSED_WORKSPACE; $HOME/dotfiles/aerospace-retile.sh workspace &'
 ]
 
 # Keep the service indicator in sync with every entry and exit path.
@@ -82,18 +86,20 @@ outer.right =      10
     cmd-shift-right = 'exec-and-forget /usr/bin/python3 "$HOME/dotfiles/wm-direction.py" aerospace right'
 
 
-    cmd-equal = ['resize width +32']
-    cmd-minus = ['resize width -32']
+    cmd-equal = 'exec-and-forget $HOME/dotfiles/aerospace-resize.sh width 32'
+    cmd-minus = 'exec-and-forget $HOME/dotfiles/aerospace-resize.sh width -32'
     cmd-ctrl-equal = 'exec-and-forget /usr/bin/python3 $HOME/dotfiles/wm-size.py aerospace up'
     cmd-ctrl-minus = 'exec-and-forget /usr/bin/python3 $HOME/dotfiles/wm-size.py aerospace down'
-    cmd-shift-equal = ['resize height +32']
-    cmd-shift-minus = ['resize height -32']
+    cmd-shift-equal = 'exec-and-forget $HOME/dotfiles/aerospace-resize.sh height 32'
+    cmd-shift-minus = 'exec-and-forget $HOME/dotfiles/aerospace-resize.sh height -32'
     cmd-0 = 'balance-sizes' # Reset window sizes in the current workspace
     cmd-ctrl-0 = 'balance-sizes'
 
-    cmd-j = 'layout tiles horizontal vertical'
+    # settle remembers the toggled split for this workspace (see aerospace-place.py).
+    cmd-j = ['layout tiles horizontal vertical', 'exec-and-forget /usr/bin/python3 $HOME/dotfiles/aerospace-place.py settle']
     cmd-comma = 'layout accordion horizontal vertical'
-    cmd-f = 'fullscreen'
+    # The bar's Z badge and chip follow at once.
+    cmd-f = ['fullscreen', 'exec-and-forget sketchybar --trigger aerospace_windows_change']
 
     cmd-1 = 'workspace 1'
     cmd-2 = 'workspace 2'
@@ -103,23 +109,23 @@ outer.right =      10
     cmd-6 = 'workspace 6'
 
     cmd-7 = 'workspace 7'
-    cmd-shift-7 = 'move-node-to-workspace 7 --focus-follows-window'
-    cmd-ctrl-shift-7 = 'move-node-to-workspace 7'
+    cmd-shift-7 = 'exec-and-forget /usr/bin/python3 $HOME/dotfiles/aerospace-place.py send 7 --follow'
+    cmd-ctrl-shift-7 = 'exec-and-forget /usr/bin/python3 $HOME/dotfiles/aerospace-place.py send 7'
     cmd-keypad7 = 'workspace 7'
-    cmd-shift-keypad7 = 'move-node-to-workspace 7 --focus-follows-window'
-    cmd-ctrl-shift-keypad7 = 'move-node-to-workspace 7'
+    cmd-shift-keypad7 = 'exec-and-forget /usr/bin/python3 $HOME/dotfiles/aerospace-place.py send 7 --follow'
+    cmd-ctrl-shift-keypad7 = 'exec-and-forget /usr/bin/python3 $HOME/dotfiles/aerospace-place.py send 7'
     cmd-8 = 'workspace 8'
-    cmd-shift-8 = 'move-node-to-workspace 8 --focus-follows-window'
-    cmd-ctrl-shift-8 = 'move-node-to-workspace 8'
+    cmd-shift-8 = 'exec-and-forget /usr/bin/python3 $HOME/dotfiles/aerospace-place.py send 8 --follow'
+    cmd-ctrl-shift-8 = 'exec-and-forget /usr/bin/python3 $HOME/dotfiles/aerospace-place.py send 8'
     cmd-keypad8 = 'workspace 8'
-    cmd-shift-keypad8 = 'move-node-to-workspace 8 --focus-follows-window'
-    cmd-ctrl-shift-keypad8 = 'move-node-to-workspace 8'
+    cmd-shift-keypad8 = 'exec-and-forget /usr/bin/python3 $HOME/dotfiles/aerospace-place.py send 8 --follow'
+    cmd-ctrl-shift-keypad8 = 'exec-and-forget /usr/bin/python3 $HOME/dotfiles/aerospace-place.py send 8'
     cmd-9 = 'workspace 9'
-    cmd-shift-9 = 'move-node-to-workspace 9 --focus-follows-window'
-    cmd-ctrl-shift-9 = 'move-node-to-workspace 9'
+    cmd-shift-9 = 'exec-and-forget /usr/bin/python3 $HOME/dotfiles/aerospace-place.py send 9 --follow'
+    cmd-ctrl-shift-9 = 'exec-and-forget /usr/bin/python3 $HOME/dotfiles/aerospace-place.py send 9'
     cmd-keypad9 = 'workspace 9'
-    cmd-shift-keypad9 = 'move-node-to-workspace 9 --focus-follows-window'
-    cmd-ctrl-shift-keypad9 = 'move-node-to-workspace 9'
+    cmd-shift-keypad9 = 'exec-and-forget /usr/bin/python3 $HOME/dotfiles/aerospace-place.py send 9 --follow'
+    cmd-ctrl-shift-keypad9 = 'exec-and-forget /usr/bin/python3 $HOME/dotfiles/aerospace-place.py send 9'
 
     cmd-pageUp = ['workspace prev']
     cmd-pageDown = ['workspace next']
@@ -135,37 +141,37 @@ outer.right =      10
     cmd-home = ['workspace 1']
     cmd-end = ['workspace 6']
 
-    cmd-shift-1 = 'move-node-to-workspace 1 --focus-follows-window'
-    cmd-ctrl-shift-1 = 'move-node-to-workspace 1'
-    cmd-shift-2 = 'move-node-to-workspace 2 --focus-follows-window'
-    cmd-ctrl-shift-2 = 'move-node-to-workspace 2'
-    cmd-shift-3 = 'move-node-to-workspace 3 --focus-follows-window'
-    cmd-ctrl-shift-3 = 'move-node-to-workspace 3'
-    cmd-shift-4 = 'move-node-to-workspace 4 --focus-follows-window'
-    cmd-ctrl-shift-4 = 'move-node-to-workspace 4'
-    cmd-shift-5 = 'move-node-to-workspace 5 --focus-follows-window'
-    cmd-ctrl-shift-5 = 'move-node-to-workspace 5'
-    cmd-shift-6 = 'move-node-to-workspace 6 --focus-follows-window'
-    cmd-ctrl-shift-6 = 'move-node-to-workspace 6'
+    cmd-shift-1 = 'exec-and-forget /usr/bin/python3 $HOME/dotfiles/aerospace-place.py send 1 --follow'
+    cmd-ctrl-shift-1 = 'exec-and-forget /usr/bin/python3 $HOME/dotfiles/aerospace-place.py send 1'
+    cmd-shift-2 = 'exec-and-forget /usr/bin/python3 $HOME/dotfiles/aerospace-place.py send 2 --follow'
+    cmd-ctrl-shift-2 = 'exec-and-forget /usr/bin/python3 $HOME/dotfiles/aerospace-place.py send 2'
+    cmd-shift-3 = 'exec-and-forget /usr/bin/python3 $HOME/dotfiles/aerospace-place.py send 3 --follow'
+    cmd-ctrl-shift-3 = 'exec-and-forget /usr/bin/python3 $HOME/dotfiles/aerospace-place.py send 3'
+    cmd-shift-4 = 'exec-and-forget /usr/bin/python3 $HOME/dotfiles/aerospace-place.py send 4 --follow'
+    cmd-ctrl-shift-4 = 'exec-and-forget /usr/bin/python3 $HOME/dotfiles/aerospace-place.py send 4'
+    cmd-shift-5 = 'exec-and-forget /usr/bin/python3 $HOME/dotfiles/aerospace-place.py send 5 --follow'
+    cmd-ctrl-shift-5 = 'exec-and-forget /usr/bin/python3 $HOME/dotfiles/aerospace-place.py send 5'
+    cmd-shift-6 = 'exec-and-forget /usr/bin/python3 $HOME/dotfiles/aerospace-place.py send 6 --follow'
+    cmd-ctrl-shift-6 = 'exec-and-forget /usr/bin/python3 $HOME/dotfiles/aerospace-place.py send 6'
 
-    cmd-shift-keypad1 = 'move-node-to-workspace 1 --focus-follows-window'
-    cmd-ctrl-shift-keypad1 = 'move-node-to-workspace 1'
-    cmd-shift-keypad2 = 'move-node-to-workspace 2 --focus-follows-window'
-    cmd-ctrl-shift-keypad2 = 'move-node-to-workspace 2'
-    cmd-shift-keypad3 = 'move-node-to-workspace 3 --focus-follows-window'
-    cmd-ctrl-shift-keypad3 = 'move-node-to-workspace 3'
-    cmd-shift-keypad4 = 'move-node-to-workspace 4 --focus-follows-window'
-    cmd-ctrl-shift-keypad4 = 'move-node-to-workspace 4'
-    cmd-shift-keypad5 = 'move-node-to-workspace 5 --focus-follows-window'
-    cmd-ctrl-shift-keypad5 = 'move-node-to-workspace 5'
-    cmd-shift-keypad6 = 'move-node-to-workspace 6 --focus-follows-window'
-    cmd-ctrl-shift-keypad6 = 'move-node-to-workspace 6'
+    cmd-shift-keypad1 = 'exec-and-forget /usr/bin/python3 $HOME/dotfiles/aerospace-place.py send 1 --follow'
+    cmd-ctrl-shift-keypad1 = 'exec-and-forget /usr/bin/python3 $HOME/dotfiles/aerospace-place.py send 1'
+    cmd-shift-keypad2 = 'exec-and-forget /usr/bin/python3 $HOME/dotfiles/aerospace-place.py send 2 --follow'
+    cmd-ctrl-shift-keypad2 = 'exec-and-forget /usr/bin/python3 $HOME/dotfiles/aerospace-place.py send 2'
+    cmd-shift-keypad3 = 'exec-and-forget /usr/bin/python3 $HOME/dotfiles/aerospace-place.py send 3 --follow'
+    cmd-ctrl-shift-keypad3 = 'exec-and-forget /usr/bin/python3 $HOME/dotfiles/aerospace-place.py send 3'
+    cmd-shift-keypad4 = 'exec-and-forget /usr/bin/python3 $HOME/dotfiles/aerospace-place.py send 4 --follow'
+    cmd-ctrl-shift-keypad4 = 'exec-and-forget /usr/bin/python3 $HOME/dotfiles/aerospace-place.py send 4'
+    cmd-shift-keypad5 = 'exec-and-forget /usr/bin/python3 $HOME/dotfiles/aerospace-place.py send 5 --follow'
+    cmd-ctrl-shift-keypad5 = 'exec-and-forget /usr/bin/python3 $HOME/dotfiles/aerospace-place.py send 5'
+    cmd-shift-keypad6 = 'exec-and-forget /usr/bin/python3 $HOME/dotfiles/aerospace-place.py send 6 --follow'
+    cmd-ctrl-shift-keypad6 = 'exec-and-forget /usr/bin/python3 $HOME/dotfiles/aerospace-place.py send 6'
 
     alt-tab = 'workspace-back-and-forth'
     ctrl-tab = 'focus-back-and-forth'
     # Move the focused window and follow it, wrapping between monitors.
-    cmd-ctrl-right = 'move-node-to-monitor --wrap-around next --focus-follows-window'
-    cmd-ctrl-left = 'move-node-to-monitor --wrap-around prev --focus-follows-window'
+    cmd-ctrl-right = 'exec-and-forget /usr/bin/python3 $HOME/dotfiles/aerospace-place.py send --monitor next --follow'
+    cmd-ctrl-left = 'exec-and-forget /usr/bin/python3 $HOME/dotfiles/aerospace-place.py send --monitor prev --follow'
 
     cmd-alt-s = 'mode service'
     f14 = 'mode service'
@@ -173,7 +179,9 @@ outer.right =      10
     alt-shift-c = 'reload-config'
 
     # Reset view to default split
-    cmd-ctrl-alt-shift-d = 'flatten-workspace-tree'
+    # Reset as yabai's bsp + balance did: back to tiles if stacked, equal sizes,
+    # keeping the bsp tree (flattening would turn it into equal columns).
+    cmd-ctrl-alt-shift-d = 'layout tiles || true && balance-sizes'
 
     # Floating window
     # Float toggle restores the last saved floating size and position.
@@ -190,7 +198,7 @@ outer.right =      10
     esc = ['reload-config', 'mode main']
     f15 = 'mode main'
     space = 'mode main'
-    r = ['flatten-workspace-tree', 'mode main'] # reset layout
+    r = 'layout tiles || true && balance-sizes' # reset layout; stays in service mode, as in yabai
     f = ['exec-and-forget $HOME/dotfiles/aerospace-float-toggle.sh', 'mode main'] # Float toggle restores saved geometry
     backspace = ['close-all-windows-but-current', 'mode main']
 
@@ -223,15 +231,15 @@ outer.right =      10
     space = 'mode main'
     esc = 'mode main'
 
-    left = ['resize width -16']
-    down = ['resize height +16']
-    up = ['resize height -16']
-    right = ['resize width +16']
+    left = 'exec-and-forget $HOME/dotfiles/aerospace-resize.sh width -16'
+    down = 'exec-and-forget $HOME/dotfiles/aerospace-resize.sh height 16'
+    up = 'exec-and-forget $HOME/dotfiles/aerospace-resize.sh height -16'
+    right = 'exec-and-forget $HOME/dotfiles/aerospace-resize.sh width 16'
 
-    shift-left = ['resize width -64']
-    shift-down = ['resize height +64']
-    shift-up = ['resize height -64']
-    shift-right = ['resize width +64']
+    shift-left = 'exec-and-forget $HOME/dotfiles/aerospace-resize.sh width -64'
+    shift-down = 'exec-and-forget $HOME/dotfiles/aerospace-resize.sh height 64'
+    shift-up = 'exec-and-forget $HOME/dotfiles/aerospace-resize.sh height -64'
+    shift-right = 'exec-and-forget $HOME/dotfiles/aerospace-resize.sh width 64'
 
 
 [mode.workspace.binding]
@@ -243,10 +251,10 @@ outer.right =      10
     up = ['focus-monitor prev']
     down = ['focus-monitor next']
     
-    shift-right = ['move-node-to-workspace next --focus-follows-window']
-    shift-left = ['move-node-to-workspace prev --focus-follows-window']
-    shift-up = ['move-node-to-monitor prev --focus-follows-window']
-    shift-down = ['move-node-to-monitor next --focus-follows-window']
+    shift-right = ['exec-and-forget /usr/bin/python3 $HOME/dotfiles/aerospace-place.py send next --follow']
+    shift-left = ['exec-and-forget /usr/bin/python3 $HOME/dotfiles/aerospace-place.py send prev --follow']
+    shift-up = 'exec-and-forget /usr/bin/python3 $HOME/dotfiles/aerospace-place.py send --monitor prev --follow'
+    shift-down = 'exec-and-forget /usr/bin/python3 $HOME/dotfiles/aerospace-place.py send --monitor next --follow'
 
 
 
@@ -299,3 +307,11 @@ run = 'layout floating'
 # [[on-window-detected]]
 # if.app-id = 'com.google.Chrome'
 # run = "move-node-to-workspace 3"
+
+# Catch-all, so it must stay the last callback: windows the rules above float
+# stop there. Tiled windows get yabai's bsp shape (see aerospace-place.py).
+[[on-window-detected]]
+if = 'true'
+# resize +0 changes nothing; it fails when the pair is alone on the workspace,
+# whose split then stays as it was instead of turning with the join.
+run = 'test %{window-parent-container-layout} = h_tiles && join-with left && (resize width +0 || layout h_tiles) || test %{window-parent-container-layout} = v_tiles && join-with up && (resize height +0 || layout v_tiles) || true'

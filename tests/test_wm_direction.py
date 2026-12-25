@@ -1,4 +1,5 @@
 """Directional movement swaps, fills a side, then crosses without wrapping."""
+from contextlib import nullcontext
 import importlib.util
 import fcntl
 import json
@@ -300,27 +301,20 @@ class DirectionTests(unittest.TestCase):
         self.assertEqual(calls[-1],('aerospace','focus','--window-id',3))
         self.assertFalse(any(c[1].startswith('move') for c in calls))
 
-    def test_aerospace_arrival_gets_its_own_incoming_side(self):
-        selected = {'window-id':8,'monitor-id':2}
-        for direction, layout, incoming in [('left','v_tiles','right'),('right','v_tiles','left'),
-                                            ('up','h_tiles','down'),('down','h_tiles','up')]:
-            with self.subTest(direction=direction),patch.object(wm,'aerospace_monitor_target',return_value={'id':1}),patch.object(wm,'run',return_value=SimpleNamespace(stdout=layout)) as command:
-                wm.cross_aerospace(selected,direction,{})
-            self.assertEqual(command.call_args.args[-1],incoming)
-            self.assertIn('create-implicit-container',command.call_args.args)
-
-    def test_aerospace_layout_failure_happens_after_focus_follows_move(self):
-        calls = []
-        def run(*args):
-            calls.append(args)
-            if args[1] == 'move':
-                raise RuntimeError('layout failed')
-        with patch.object(wm,'aerospace_monitor_target',return_value={'id':1}), \
-                patch.object(wm,'run',side_effect=run):
-            with self.assertRaisesRegex(RuntimeError,'layout failed'):
-                wm.cross_aerospace({'window-id':8,'monitor-id':2},'right',{})
-        self.assertIn('--focus-follows-window',calls[0])
-        self.assertEqual(calls[1][-1],'left')
+    def test_aerospace_crossing_is_one_command(self):
+        # AeroSpace draws once per command: the move, the side it gets there and what it leaves behind.
+        for direction, incoming in [('left','right'),('right','left'),('up','down'),('down','up')]:
+            place = SimpleNamespace(tree_lock=nullcontext,leaving=lambda id: ['KEEP'])
+            with self.subTest(direction=direction),patch.object(wm,'aerospace_monitor_target',return_value={'id':1}), \
+                    patch.object(wm,'placement',return_value=place),patch.dict(wm.os.environ), \
+                    patch.object(wm,'run',return_value=SimpleNamespace(stdout='')) as command:
+                wm.cross_aerospace({'window-id':8,'monitor-id':2},direction,{})
+                self.assertEqual(wm.os.environ['AEROSPACE_WINDOW_ID'],'8')
+            self.assertEqual(command.call_count,1)
+            sent = command.call_args.args[2]
+            self.assertTrue(sent.startswith(f'move-node-to-monitor --window-id 8 --focus-follows-window {direction} && ('),sent)
+            self.assertIn(f'create-implicit-container --fail-if-fullscreen --fail-if-macos-native-fullscreen {incoming}',sent)
+            self.assertIn('KEEP',sent)
 
     def test_all_profiles_bind_focus_and_movement_to_shared_helper(self):
         import tomllib
@@ -526,9 +520,8 @@ class DirectionTests(unittest.TestCase):
             if swap_success:
                 self.assertEqual(len(calls),2)
             else:
-                self.assertIn(('aerospace','layout','--workspace','1','--root','v_tiles'),calls)
-                self.assertIn('--boundaries',calls[-1])
-                self.assertIn('workspace',calls[-1])
+                self.assertEqual(calls[-1][:2],('aerospace','eval'))
+                self.assertIn('layout --workspace 1 --root v_tiles && move --window-id 3 --boundaries workspace',calls[-1][2])
                 self.assertNotIn('--swap-focus',str(calls))
 
     def test_aerospace_full_side_crosses_or_stops_without_rebuilding(self):
@@ -547,11 +540,13 @@ class DirectionTests(unittest.TestCase):
                 if args[1] == 'swap': return SimpleNamespace(returncode=1,stderr='')
                 if args[1] == 'list-monitors': return SimpleNamespace(stdout=json.dumps(monitors))
                 return SimpleNamespace(returncode=0,stdout='',stderr='')
-            with patch.object(wm,'run',side_effect=run), patch.object(wm,'desktop_geometry',return_value=geometry):
+            place = SimpleNamespace(tree_lock=nullcontext,leaving=lambda id: [])
+            with patch.object(wm,'run',side_effect=run), patch.object(wm,'desktop_geometry',return_value=geometry), \
+                    patch.object(wm,'placement',return_value=place), patch.dict(wm.os.environ):
                 wm.aerospace(direction)
-            moves = [c for c in calls if c[1] == 'move-node-to-monitor']
-            self.assertEqual(moves, [('aerospace','move-node-to-monitor','--window-id',1,'--focus-follows-window','left')] if crosses else [])
-            self.assertFalse(any(c[1] == 'flatten-workspace-tree' for c in calls))
+            moves = [c[2] for c in calls if c[1] == 'eval']
+            self.assertEqual([m.split(' && ')[0] for m in moves], ['move-node-to-monitor --window-id 1 --focus-follows-window left'] if crosses else [])
+            self.assertFalse(any('flatten-workspace-tree' in m for m in moves))
 
     def test_aerospace_command_failure_does_not_rebuild_layout(self):
         row = {'window-id':3,'workspace':'1','window-layout':'h_tiles','window-is-fullscreen':False}

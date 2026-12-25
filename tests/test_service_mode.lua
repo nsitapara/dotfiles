@@ -65,6 +65,20 @@ for _, profile in ipairs({"sketchybar", "sketchybar-docked"}) do
     events[event]({MODE="resize"})
     if not yabai then callbacks[#callbacks]("resize\n") end
     assert(not item.props.drawing, "Other modes must not show SERVICE")
+    if not yabai then
+      local label = items["wm.mode"]
+      assert(label.props.drawing and label.props.label.string == "resize", "AeroSpace names other modes")
+      events[event]({})
+      callbacks[#callbacks]("main\n")
+      assert(not label.props.drawing, "The mode name hides in the main mode")
+      events[event]({})
+      callbacks[#callbacks]("service\n")
+      assert(not label.props.drawing, "Service mode shows SERVICE, not a second name")
+      events[event]({})
+      callbacks[#callbacks]("resize\n")
+    else
+      assert(items["wm.mode"] == nil, "yabai's mode name comes from yabai/sketchybar.lua")
+    end
     events.wm_help_toggle()
     callbacks[#callbacks]("service\n")
     assert(item.props.popup.drawing, "A fast help request can refresh a pending service entry")

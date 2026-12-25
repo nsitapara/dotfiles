@@ -69,7 +69,7 @@ end
 sbar.add("item", "display.profile.manager_heading", {
   position = "popup.display.profile", width = 180,
   icon = { drawing = false },
-  label = { string = "Yabai", color = colors.grey, align = "left", padding_left = 14, font = { size = 11 } },
+  label = { string = "Window manager", color = colors.grey, align = "left", padding_left = 14, font = { size = 11 } },
 })
 local function manager_row(id, title, command)
   local row = sbar.add("item", "display.profile." .. id, {
@@ -85,11 +85,15 @@ local function manager_row(id, title, command)
       .. '; } >>"$HOME/.local/state/dotfiles-wm/menu-switch.log" 2>&1', refresh)
   end)
 end
--- A restart rediscovers every window; it fixes apps yabai lost track of, such
--- as login items that started before it. After Quit, the same row starts yabai.
+-- A restart rediscovers every window; it fixes apps the manager lost track of,
+-- such as login items that started before it. It restarts whichever manager is
+-- running; after Quit it starts the saved login manager.
 manager_row("restart", "Restart", 'if pgrep -x yabai >/dev/null; then '
   .. 'launchctl kickstart -k "gui/$(id -u)/local.dotfiles.yabai"; '
-  .. 'else "$HOME/dotfiles/wm.sh" use yabai --temporary; fi')
+  .. 'elif pgrep -x AeroSpace >/dev/null; then '
+  .. '"$HOME/dotfiles/wm.sh" quit && "$HOME/dotfiles/wm.sh" use aerospace --temporary; '
+  .. 'else m=$("$HOME/dotfiles/wm.sh" default status | sed -n "s/^Login window manager: //p"); '
+  .. '"$HOME/dotfiles/wm.sh" use "${m:-aerospace}" --temporary; fi')
 manager_row("quit", "Quit", '"$HOME/dotfiles/wm.sh" quit')
 -- SketchyBar also closes popups when the bar hides. Toggle its real state,
 -- rather than a Lua flag which becomes stale after a native-menu handoff.
