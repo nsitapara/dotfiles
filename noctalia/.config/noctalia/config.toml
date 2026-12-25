@@ -4,7 +4,7 @@ ui_scale = 1.20
 [bar.default]
 center = [ "media" ]
 concave_edge_corners = true
-end = [ "tray", "group:g1", "spacer_1", "network", "bluetooth", "volume", "notifications", "spacer_1", "clock", "session" ]
+end = [ "tray", "ai_usage", "group:g1", "spacer_1", "network", "bluetooth", "volume", "notifications", "spacer_1", "clock", "session" ]
 margin_edge = 0
 margin_ends = 0
 radius_bottom_left = 12
@@ -88,6 +88,13 @@ wallpaper_scheme = "m3-tonal-spot"
 
     [theme.templates]
     builtin_ids = [ "btop", "gtk3", "gtk4", "kcolorscheme", "kitty", "qt", "alacritty" ]
+
+# Claude and Codex plan usage. Needs ai-usagebar-bin.
+[widget.ai_usage]
+type = "felipeartur/ai-usagebar:bar"
+visualization = "gauge"
+provider_limit = 2
+auto_providers = [ "anthropic", "openai" ]
 
 [widget.clock]
 color = "secondary"

@@ -40,7 +40,7 @@ def packages(dry_run):
         if not dry_run:
             subprocess.run(("sudo", "pacman", "-S", "--needed", *repo), check=True)
     if aur:
-        print("AUR only, review then install by hand: paru -S", *aur)
+        print("AUR only, review then install by hand: yay -S", *aur)
     if not missing:
         print("All apps are installed.")
 

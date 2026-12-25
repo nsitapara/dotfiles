@@ -14,9 +14,11 @@ pycharm-community-edition
 lazydocker
 btop
 gnome-calculator
+nuvio-desktop
 
 # Desktop apps, from packages.txt
 visual-studio-code-bin
+localsend
 kdenlive
 obs-studio
 mpv
@@ -28,8 +30,7 @@ godot
 steam
 lutris
 umu-launcher
-wine-staging
-winetricks
+# Steam and Lutris bring their own Proton, so no separate Wine.
 
 # Terminal and development
 kitty
@@ -55,5 +56,12 @@ tailscale
 socat
 ttf-jetbrains-mono-nerd
 
+# AI usage in the bar, with Noctalia's felipeartur/ai-usagebar plugin
+ai-usagebar-bin
+
 # Installs the AUR ones above
-paru
+yay
+
+# Flatpaks, installed by hand (see CACHYOS.md):
+# com.stremio.Stremio io.github.recol.dlss-updater
+flatpak

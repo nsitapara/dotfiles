@@ -17,6 +17,20 @@ cd ~/.dotfiles
 hyprctl reload && noctalia msg config-reload
 ```
 
+Then, by hand:
+
+```sh
+sudo ./scripts/setup-cachyos-drives                      # mount the two data drives at boot
+noctalia msg plugins enable felipeartur/ai-usagebar      # AI usage in the bar
+flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+flatpak install --user flathub com.stremio.Stremio
+# Let LocalSend receive files, from the local network only (use your own range):
+sudo ufw allow from 192.168.1.0/24 to any port 53317 proto tcp comment LocalSend
+sudo ufw allow from 192.168.1.0/24 to any port 53317 proto udp comment LocalSend
+# DLSS Updater isn't on Flathub: download the .flatpak from
+# https://github.com/Recol/DLSS-Updater/releases and `flatpak install --user` it.
+```
+
 Super+K lists every key. A key for an app that isn't installed shows a notification.
 
 ## Omarchy keys without an equivalent here

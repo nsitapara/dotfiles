@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# Mount this desktop's two data drives at every boot. Safe to rerun.
+#   sudo setup-cachyos-drives            add them to /etc/fstab and mount them
+#   setup-cachyos-drives --check         only show the entries and validate them
+# Nothing on the drives is changed. A missing drive doesn't stop the boot.
+set -euo pipefail
+
+# x-gvfs-show lists them in file managers and file pickers.
+options="defaults,noatime,nosuid,nodev,nofail,x-systemd.device-timeout=10s,x-gvfs-show"
+drives=(
+    "ea2f8dae-6a16-4906-86d8-73de4529cee8 /mnt/storage" # WD 4 TB
+    "f5a64335-42f7-48c9-b181-df12dcb877ed /mnt/nvme"    # Intel 2 TB
+)
+
+new="$(mktemp)"
+trap 'rm -f "$new"' EXIT
+cat /etc/fstab >"$new"
+[[ -z "$(tail -c1 "$new")" ]] || echo >>"$new"
+for drive in "${drives[@]}"; do
+    read -r uuid target <<<"$drive"
+    [[ -e "/dev/disk/by-uuid/$uuid" ]] || { echo "Drive for $target not found" >&2; exit 1; }
+    grep -qE "^[^#]*$uuid" "$new" || echo "UUID=$uuid $target ext4 $options 0 2" >>"$new"
+done
+
+diff /etc/fstab "$new" || true
+if [[ "${1:-}" == --check ]]; then
+    findmnt --verify --tab-file "$new" || true
+    exit 0
+fi
+(( EUID == 0 )) || { echo "Run with sudo" >&2; exit 1; }
+
+for drive in "${drives[@]}"; do mkdir -p "${drive#* }"; done
+findmnt --verify --tab-file "$new"
+if ! cmp -s /etc/fstab "$new"; then
+    cp -p /etc/fstab "/etc/fstab.bak.$(date +%Y%m%d-%H%M%S)"
+    cat "$new" >/etc/fstab
+fi
+systemctl daemon-reload
+for drive in "${drives[@]}"; do
+    mountpoint -q "${drive#* }" || mount "${drive#* }"
+done
+findmnt -o TARGET,SOURCE,FSTYPE,SIZE,USED,USE% /mnt/storage
+findmnt -no TARGET,SOURCE,FSTYPE,SIZE,USED,USE% /mnt/nvme
