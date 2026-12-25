@@ -17,8 +17,20 @@ hl.config({
   decoration = {
     rounding = 8,
     shadow = { enabled = false },
-    -- Behind terminals and the Noctalia surfaces in windows.lua.
-    blur = { enabled = true, size = 6, passes = 3, noise = 0, contrast = 1, popups = true },
+    -- Omarchy's Glassy bar blur (default/hypr/glass.lua). It shows behind terminals and
+    -- the Noctalia surfaces in windows.lua.
+    blur = {
+      enabled = true,
+      size = 4,
+      passes = 2,
+      xray = false,
+      contrast = 1.0,
+      brightness = 0.75,
+      noise = 0.01,
+      vibrancy = 0.35,
+      vibrancy_darkness = 0.35,
+      popups = true,
+    },
   },
   group = {
     col = { border_active = active_border, border_inactive = inactive_border },

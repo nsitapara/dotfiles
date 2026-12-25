@@ -2,6 +2,8 @@
 ui_scale = 1.20
 
 [bar.default]
+# Glassy, the same strength as the Omarchy bar. Keep it above ignore_alpha in windows.lua.
+background_opacity = 0.35
 center = [ "media" ]
 concave_edge_corners = true
 end = [ "tray", "ai_usage", "temp", "sysmon_2", "sysmon_3", "network", "bluetooth", "volume", "notifications", "clock", "session" ]
@@ -73,6 +75,9 @@ settings_show_advanced = true
 
 [system.monitor]
 gpu_poll_seconds = 2
+
+[wallpaper]
+directory = "~/Pictures/Wallpapers"
 
 [theme]
 mode = "dark"

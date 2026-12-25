@@ -47,6 +47,9 @@ session    include      system-local-login
 
 If it still asks, tick "Automatically unlock this keyring whenever I'm logged in" once.
 
+Wallpapers go in `~/Pictures/Wallpapers`, and Super+Ctrl+W picks one. The theme's own are in
+`backgrounds/` of the `catppuccin-dark` repository in `extensions/themes.txt`.
+
 Super+K lists every key. A key for an app that isn't installed shows a notification.
 
 ## Omarchy keys without an equivalent here
