@@ -6,6 +6,8 @@ After a fresh Omarchy install, open an agent in this folder and ask it to set up
 
 For the current Omarchy Quattro desktop, see [restore instructions](OMARCHY-QUATTRO.md). Run `./setup.sh --omarchy-only` to restore just the saved desktop configuration.
 
+On CachyOS with Hyprland and Noctalia, use `./scripts/setup-cachyos`. See [CachyOS desktop](CACHYOS.md).
+
 The full `./setup.sh` installs platform dependencies, links shared dotfiles and offers machine-specific setup. macOS uses the separate `themes-mac` and SketchyBar packages.
 
 On Linux, `./setup.sh --clip-bridge-only` sets up copy and paste with an iPhone

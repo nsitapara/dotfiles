@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Searchable list of the current key bindings.
+set -euo pipefail
+
+hyprctl binds -j | jq -r '
+    def mods: . as $m | [[64, "SUPER"], [4, "CTRL"], [8, "ALT"], [1, "SHIFT"]]
+        | map(select((($m / .[0]) | floor) % 2 == 1) | .[1]);
+    def name: if .key != "" then .key
+        elif .keycode >= 10 and .keycode <= 19 then ((.keycode - 9) % 10 | tostring)
+        elif .keycode == 20 then "-" elif .keycode == 21 then "="
+        else "code:\(.keycode)" end;
+    .[] | select(.description != "") | "\((.modmask | mods) + [name | ascii_upcase] | join(" + "))  →  \(.description)"
+' | noctalia dmenu -p "Keybindings" >/dev/null || true

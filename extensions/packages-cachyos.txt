@@ -1,0 +1,59 @@
+# Apps for the CachyOS desktop. scripts/setup-cachyos installs what the
+# repositories provide and lists the rest for review. One per line.
+
+# Opened by key bindings in hypr-cachyos
+google-chrome
+zen-browser-bin
+nautilus
+slack-desktop
+typora
+spotify-launcher
+obsidian
+github-desktop
+pycharm-community-edition
+lazydocker
+btop
+gnome-calculator
+
+# Desktop apps, from packages.txt
+visual-studio-code-bin
+kdenlive
+obs-studio
+mpv
+xournalpp
+moonlight-qt
+godot
+
+# Games
+steam
+lutris
+umu-launcher
+wine-staging
+winetricks
+
+# Terminal and development
+kitty
+zsh
+stow
+atuin
+fzf
+zoxide
+eza
+yazi
+starship
+neovim
+git-lfs
+github-cli
+glab
+ncdu
+nmap
+rust
+claude-code
+openai-codex
+opencode
+tailscale
+socat
+ttf-jetbrains-mono-nerd
+
+# Installs the AUR ones above
+paru

@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+# Launch apps for bindings.lua.
+#   launch app CMD...            run the first CMD that is installed
+#   launch focus PATTERN CMD...  focus a window matching PATTERN, or do the above
+#   launch webapp URL            open URL in its own window (Chrome or Chromium)
+#   launch tui CMD               run CMD in a floating or tiled terminal
+#   launch terminal              open a terminal in the focused terminal's directory
+set -euo pipefail
+
+missing() {
+    noctalia msg notification-show "Not installed" "$1"
+    exit 1
+}
+
+run_first() {
+    local candidate words
+    for candidate in "$@"; do
+        read -ra words <<<"$candidate"
+        command -v "${words[0]}" >/dev/null && exec uwsm-app -- "${words[@]}"
+    done
+    missing "$1"
+}
+
+# The directory of the newest shell in the focused terminal.
+terminal_cwd() {
+    local pid child
+    pid="$(hyprctl activewindow -j | jq -r 'select(.class | test("^(kitty|Alacritty|com.mitchellh.ghostty)$")) | .pid')"
+    if [[ -n "$pid" ]]; then
+        child="$(pgrep -n -P "$pid" -x 'zsh|bash|fish' || true)"
+        [[ -n "$child" ]] && readlink "/proc/$child/cwd" && return
+    fi
+    echo "$HOME"
+}
+
+mode="$1"
+shift
+case "$mode" in
+    app) run_first "$@" ;;
+    focus)
+        pattern="$1"
+        shift
+        address="$(hyprctl clients -j | jq -r --arg p "$pattern" \
+            'first(.[] | select((.class | test($p; "i")) or (.title | test($p; "i"))) | .address) // empty')"
+        [[ -z "$address" ]] && run_first "$@"
+        hyprctl dispatch "hl.dsp.focus({ window = \"address:$address\" })" >/dev/null
+        ;;
+    webapp)
+        for browser in google-chrome-stable chromium; do
+            command -v "$browser" >/dev/null && exec uwsm-app -- "$browser" --app="$1"
+        done
+        exec xdg-open "$1"
+        ;;
+    tui)
+        command -v "$1" >/dev/null || missing "$1"
+        exec uwsm-app -- kitty --class "org.omarchy.$1" -e "$1"
+        ;;
+    terminal) exec uwsm-app -- kitty --directory "$(terminal_cwd)" ;;
+    *) sed -n '2,7s/^# \{0,1\}//p' "$0"; exit 2 ;;
+esac

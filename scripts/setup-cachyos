@@ -1,0 +1,60 @@
+#!/usr/bin/env python3
+"""Set up the CachyOS desktop: link Hyprland and Noctalia settings, install apps.
+
+  setup-cachyos             link the settings (existing ones are backed up)
+  setup-cachyos --packages  install the missing apps instead
+  setup-cachyos --check     change nothing, show what either would do
+"""
+
+import argparse
+from datetime import datetime
+from pathlib import Path
+import subprocess
+
+from restore_omarchy import link_directory
+
+REPO = Path(__file__).resolve().parent.parent
+LINKS = (("hypr-cachyos", ".config/hypr"), ("noctalia", ".config/noctalia"))
+
+
+def pacman_lines(*args):
+    return set(subprocess.run(("pacman", *args), check=False, text=True,
+                              stdout=subprocess.PIPE).stdout.split())
+
+
+def link(dry_run):
+    backups = Path.home() / ".local/state/dotfiles-backups/cachyos" / f"{datetime.now():%Y%m%d-%H%M%S}"
+    for package, relative in LINKS:
+        link_directory(REPO / package / relative, Path.home() / relative, backups, dry_run)
+
+
+def packages(dry_run):
+    lines = (REPO / "extensions/packages-cachyos.txt").read_text().splitlines()
+    wanted = [line.strip() for line in lines if line.strip() and not line.startswith("#")]
+    installed, available = pacman_lines("-Qq"), pacman_lines("-Slq")
+    missing = [name for name in wanted if name not in installed]
+    repo = [name for name in missing if name in available]
+    aur = [name for name in missing if name not in available]
+    if repo:
+        print("Missing:", *repo)
+        if not dry_run:
+            subprocess.run(("sudo", "pacman", "-S", "--needed", *repo), check=True)
+    if aur:
+        print("AUR only, review then install by hand: paru -S", *aur)
+    if not missing:
+        print("All apps are installed.")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--packages", action="store_true")
+    parser.add_argument("--check", action="store_true")
+    args = parser.parse_args()
+    if args.check or not args.packages:
+        link(args.check)
+    if args.check or args.packages:
+        packages(args.check)
+
+
+if __name__ == "__main__":
+    main()

@@ -2,6 +2,7 @@
 
 Personal dotfiles for Omarchy (Arch Linux, Hyprland) and macOS. When asked to set up, restore or
 check an Omarchy machine, follow this file. For macOS, use `README.md` and `./setup.sh`.
+For CachyOS, use `CACHYOS.md`.
 
 This repository is public. Never commit keys, tokens, passwords, browser data or private hostnames.
 
