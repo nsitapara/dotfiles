@@ -73,6 +73,12 @@
           ]
         },
         {
+          "id": "meviusisback.hw-monitor",
+          "showGpuTemp": true,
+          "showGauges": false,
+          "showClocks": false
+        },
+        {
           "id": "akitaonrails.ai-usagebar",
           "hiddenBarEntries": [
             "zai",
@@ -122,7 +128,7 @@
       "tray": []
     },
     "position": "top",
-    "transparent": true
+    "transparent": false
   },
   "disabledPlugins": [
     "omarchy.clipboard"
@@ -140,6 +146,9 @@
     },
     {
       "id": "io.github.smoothpixels.cursor-accent"
+    },
+    {
+      "id": "io.github.mtolhuys.fathom"
     }
   ],
   "version": 1

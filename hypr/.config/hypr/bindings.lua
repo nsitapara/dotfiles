@@ -24,6 +24,9 @@ o.bind("SUPER + SHIFT + S", "Slack", { launch = "slack" })
 hl.unbind("SUPER + SHIFT + P") -- Omarchy default: Google Photos
 o.bind("SUPER + SHIFT + P", "PyCharm", { launch = "pycharm" })
 
+-- Replace the editor (LazyVim) shortcut with Nuvio.
+o.rebind("SUPER + SHIFT + N", "Nuvio", { launch = "/opt/nuvio-desktop/nuvio-desktop.AppImage" })
+
 -- ── Keys Omarchy leaves free ───────────────────────────────────────────────
 
 -- Omarchy puts Activity on SUPER + CTRL + T; keep it on SUPER + SHIFT + T too.
@@ -44,10 +47,20 @@ o.bind("SHIFT + ALT + 4", "Screenshot (region)", "omarchy-capture-screenshot reg
 --   SUPER + SHIFT + F         File manager (already nautilus --new-window)
 --   SUPER + SHIFT + M         Music (spotify)
 --   SUPER + SHIFT + ALT + M   Music TUI (cliamp, focus)
---   SUPER + SHIFT + N         Editor
 --   SUPER + SHIFT + D         Docker (lazydocker)
 --   SUPER + SHIFT + O         Obsidian (focus ^obsidian$)
 --   SUPER + SHIFT + ALT + A   Grok
 --   SUPER + SHIFT + Y         YouTube
 --   SUPER + SHIFT + ALT + G   WhatsApp (focus)
 --   SUPER + SHIFT + CTRL + G  Google Messages (focus)
+
+-- omaplug-shortcut-start: typecraft.omacast
+o.rebind("SUPER + SPACE", "Omaplug: typecraft.omacast", "omarchy-shell shell toggle typecraft.omacast")
+-- omaplug-shortcut-end: typecraft.omacast
+
+-- Move the Omarchy menu from Super+Space; backgrounds remain on Super+Ctrl+W.
+o.rebind("SUPER + CTRL + SPACE", "Omarchy menu", { menu = "root" })
+
+-- omaplug-shortcut-start: io.github.mtolhuys.fathom
+o.bind("CTRL + TAB", "Omaplug: io.github.mtolhuys.fathom", "omarchy-shell shell toggle io.github.mtolhuys.fathom")
+-- omaplug-shortcut-end: io.github.mtolhuys.fathom

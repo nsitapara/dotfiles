@@ -26,7 +26,8 @@ BarWidget {
 
   Process {
     id: checkProc
-    command: ["pgrep", "-f", "^lan-mouse daemon"]
+    // Match with or without a path: the GUI spawns "/usr/bin/lan-mouse daemon"
+    command: ["pgrep", "-f", "(^|/)lan-mouse daemon"]
     onExited: function(exitCode) {
       root.running = exitCode === 0
     }

@@ -70,3 +70,6 @@ function y() {
 	[ -n "$cwd" ] && [ "$cwd" != "$PWD" ] && builtin cd -- "$cwd"
 	rm -f -- "$tmp"
 }
+
+# Upgrade Nuvio from Downloads
+alias upgrade_nuvio='/home/nsitapara/Work/upgrade-nuvio.sh'
