@@ -37,6 +37,8 @@ Super+K lists every key. A key for an app that isn't installed shows a notificat
 
 ## Omarchy keys without an equivalent here
 
+Left out as unused: Typora, PyCharm, Obsidian, cliamp and 1Password.
+
 Screen recording, OCR, dictation, reminders, sharing, transcoding, agents, the Quake console,
 minimize to dock, monitor scaling, per-window transparency and the numbered bar panels.
 Omacast (Super+Space) is Noctalia's launcher and Fathom (Ctrl+Tab) its window switcher.

@@ -4,27 +4,17 @@
 # Opened by key bindings in hypr-cachyos
 google-chrome
 zen-browser-bin
-nautilus
 slack-desktop
-typora
 spotify-launcher
-obsidian
 github-desktop
-pycharm-community-edition
 lazydocker
 btop
 gnome-calculator
 nuvio-desktop
 
-# Desktop apps, from packages.txt
+# Desktop apps
 visual-studio-code-bin
 localsend
-kdenlive
-obs-studio
-mpv
-xournalpp
-moonlight-qt
-godot
 
 # Games
 steam
@@ -35,7 +25,8 @@ umu-launcher
 # Terminal and development
 kitty
 zsh
-stow
+zsh-autosuggestions
+zsh-syntax-highlighting
 atuin
 fzf
 zoxide
@@ -43,18 +34,21 @@ eza
 yazi
 starship
 neovim
+# LazyVim's language tools, git view and syntax highlighting
+nodejs
+npm
+lazygit
+tree-sitter-cli
+ripgrep
+fd
 git-lfs
 github-cli
-glab
-ncdu
-nmap
-rust
 claude-code
 openai-codex
-opencode
-tailscale
-socat
 ttf-jetbrains-mono-nerd
+
+# Lets GitHub Desktop, Slack, Chrome and VS Code save sign-ins
+gnome-keyring
 
 # AI usage in the bar, with Noctalia's felipeartur/ai-usagebar plugin
 ai-usagebar-bin
