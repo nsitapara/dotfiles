@@ -1,0 +1,7 @@
+{
+  "chat.unifiedAgentsBar.enabled": true,
+  "claudeCode.preferredLocation": "panel",
+  "files.autoSave": "afterDelay",
+  "security.promptForRemoteFileProtocolHandling": false,
+  "update.mode": "none"
+}

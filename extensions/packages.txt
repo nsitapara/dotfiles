@@ -1,0 +1,65 @@
+# Apps added on top of stock Omarchy, plus what the saved settings call. One per line.
+# setup-extensions installs only what the Arch and Omarchy repositories provide.
+# Anything else is reported for review first.
+
+# Desktop apps
+google-chrome
+zen-browser-bin
+slack-desktop
+spotify
+typora
+visual-studio-code-bin
+kdenlive
+obs-studio
+mpv
+xournalpp
+moonlight-qt
+godot
+
+# Games
+steam
+lutris
+umu-launcher
+wine-staging
+winetricks
+
+# Terminal and development
+kitty
+zsh
+stow
+atuin
+fzf
+zoxide
+eza
+yazi
+starship
+neovim
+git-lfs
+github-cli
+glab
+lazydocker
+ncdu
+nmap
+rust
+claude-code
+openai-codex
+openai-codex-desktop
+opencode
+grok-bot
+
+# Used by the saved desktop settings
+tailscale
+lan-mouse
+owe
+owe-lockfeed
+socat
+
+# AUR: the AI usage bar widget needs this
+ai-usagebar-bin
+
+# Other AUR apps from the previous install. Reinstall by hand only if still wanted:
+# discord_arch_electron github-desktop-bin gopeed-bin nuvio-desktop parsec-bin
+# balena-etcher vmware-workstation
+#
+# Flatpaks from the previous install:
+# com.github.tchx84.Flatseal com.stremio.Stremio com.usebottles.bottles io.github.recol.dlss-updater

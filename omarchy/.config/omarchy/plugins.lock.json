@@ -1,35 +1,53 @@
 {
   "version": 1,
-  "theme": "tokyo-night",
+  "theme": "nord",
   "plugins": [
     {
-      "id": "harshith.system-monitor",
-      "url": "https://github.com/Harshith292002/omarchy-system-monitor.git",
-      "revision": "60baf04f3122611a1da8c316d1ea5f41b7125d58",
+      "id": "akitaonrails.ai-usagebar",
+      "url": "https://github.com/akitaonrails/ai-usagebar.git",
+      "revision": "080cd821e423adf38fe33e5c98453d0d259210b6",
+      "branch": "main"
+    },
+    {
+      "id": "io.github.mtolhuys.fathom",
+      "url": "https://github.com/mtolhuys/fathom.git",
+      "revision": "e8d31e1a4e56d3b58eeb821ed9e52ce4909dbc6a",
+      "branch": "main"
+    },
+    {
+      "id": "io.github.smoothpixels.cursor-accent",
+      "url": "https://github.com/SmoothPixels/cursor-accent.git",
+      "revision": "e422026e5571b4526c1446cd484b65d6b6153baf",
       "branch": "main"
     },
     {
       "id": "jankeesvw.notification-center",
       "url": "https://github.com/jankeesvw/omarchy-notification-center.git",
-      "revision": "e4c4568daaf93751097f86a79f98b35c4c00da44",
+      "revision": "01c3078d20ac04abba14aa8b9fdf36532b182c05",
+      "branch": "main"
+    },
+    {
+      "id": "meviusisback.hw-monitor",
+      "url": "https://github.com/meviusisback/omarchy-hw-monitor.git",
+      "revision": "f354f3f25b2e82a4c793bb01db34cf557b4d6933",
       "branch": "main"
     },
     {
       "id": "omaplug",
       "url": "https://github.com/fross100/omaplug.git",
-      "revision": "9da73fc13fc2027be5b44915b4ab89440beb74ab",
+      "revision": "48c119d09680ab723484a21fe635a23fcdf2858e",
       "branch": "main"
     },
     {
       "id": "tornikegomareli.spaces",
       "url": "https://github.com/tornikegomareli/omarchy-spaces.git",
-      "revision": "e3f341fd9d90afe65d9cfc2e44630082efa4fdbc",
+      "revision": "a95724534ff5d2369b4c5e19649a6aa8f1216ca1",
       "branch": "main"
     },
     {
-      "id": "vinicgobbi.clipboard",
-      "url": "https://github.com/vinicgobbi/omarchy-plugin-clipboard.git",
-      "revision": "c6b18df01a0e23ff217e547ee23b9cb9981f12a5",
+      "id": "typecraft.omacast",
+      "url": "https://github.com/typecraft-dev/oma-cast.git",
+      "revision": "2c388c71e8d40ff6a4f1f9dcfb642ac2215df81a",
       "branch": "main"
     }
   ]

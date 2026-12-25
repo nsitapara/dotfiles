@@ -1,0 +1,1 @@
+catppuccin-dark https://github.com/Luquatic/omarchy-catppuccin-dark 54b98a5c7302783298df05238ab55f312ec327ea

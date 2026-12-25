@@ -691,6 +691,11 @@ main() {
         section "macOS Extras"
         setup_mac_extras
     elif [[ "$OS" == "Linux" ]]; then
+        if command -v omarchy &>/dev/null; then
+            section "Extensions, Themes and VS Code"
+            "$DOTFILES_DIR/scripts/setup-extensions" || warn "Some extensions failed; rerun scripts/setup-extensions"
+        fi
+
         section "Linux Machine Tweaks"
         apply_machine_tweaks
 
