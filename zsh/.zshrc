@@ -15,6 +15,15 @@ if [[ -d /usr/share/omarchy-zsh/functions ]]; then
   done
 fi
 
+# Without omarchy-zsh (CachyOS): history, keys and the plugins from the repositories
+if [[ ! -d /usr/share/omarchy-zsh ]]; then
+  HISTFILE=~/.zsh_history HISTSIZE=50000 SAVEHIST=50000
+  setopt share_history hist_ignore_dups hist_ignore_space auto_cd interactive_comments
+  bindkey -e
+  bindkey '^[[H' beginning-of-line '^[[F' end-of-line '^[[3~' delete-char
+  bindkey '^[[1;5C' forward-word '^[[1;5D' backward-word
+fi
+
 # Add your own customizations below
 #
 
@@ -59,8 +68,10 @@ if command -v starship &> /dev/null; then
 fi
 
 # ── atuin ─────────────────────────────────────────────────
-. "$HOME/.atuin/bin/env"
-eval "$(atuin init zsh)"
+[[ -f "$HOME/.atuin/bin/env" ]] && . "$HOME/.atuin/bin/env"
+if command -v atuin &> /dev/null; then
+  eval "$(atuin init zsh)"
+fi
 
 # https://yazi-rs.github.io/docs/quick-start
 function y() {
@@ -72,4 +83,14 @@ function y() {
 }
 
 # Upgrade Nuvio from Downloads
-alias upgrade_nuvio='/home/nsitapara/Work/upgrade-nuvio.sh'
+if [[ -x /home/nsitapara/Work/upgrade-nuvio.sh ]]; then
+  alias upgrade_nuvio='/home/nsitapara/Work/upgrade-nuvio.sh'
+fi
+
+# Last, as it wraps everything above
+if [[ ! -d /usr/share/omarchy-zsh ]]; then
+  for plugin in zsh-autosuggestions zsh-syntax-highlighting; do
+    [[ -f /usr/share/zsh/plugins/$plugin/$plugin.zsh ]] && source /usr/share/zsh/plugins/$plugin/$plugin.zsh
+  done
+  unset plugin
+fi

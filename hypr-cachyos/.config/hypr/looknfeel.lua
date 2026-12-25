@@ -1,7 +1,7 @@
 -- Omarchy's defaults with the overrides from ../hypr/looknfeel.lua applied.
 
--- Nord, the theme saved in omarchy/plugins.lock.json.
-local active_border = "rgb(81a1c1)"
+-- catppuccin-dark, from extensions/themes.txt.
+local active_border = { colors = { "rgba(89b4faee)", "rgba(f5c2e7ee)" }, angle = 25 }
 local inactive_border = "rgba(595959aa)"
 
 hl.config({
@@ -17,8 +17,8 @@ hl.config({
   decoration = {
     rounding = 8,
     shadow = { enabled = false },
-    -- Only the Noctalia surfaces in windows.lua are see-through.
-    blur = { enabled = true, size = 4, passes = 2, popups = true },
+    -- Behind terminals and the Noctalia surfaces in windows.lua.
+    blur = { enabled = true, size = 6, passes = 3, noise = 0, contrast = 1, popups = true },
   },
   group = {
     col = { border_active = active_border, border_inactive = inactive_border },

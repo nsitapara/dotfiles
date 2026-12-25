@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Set up the CachyOS desktop: link Hyprland and Noctalia settings, install apps.
+"""Set up the CachyOS desktop: link the saved settings, install apps.
 
   setup-cachyos             link the settings (existing ones are backed up)
   setup-cachyos --packages  install the missing apps instead
@@ -14,7 +14,18 @@ import subprocess
 from restore_omarchy import link_directory
 
 REPO = Path(__file__).resolve().parent.parent
-LINKS = (("hypr-cachyos", ".config/hypr"), ("noctalia", ".config/noctalia"))
+LINKS = (
+    ("hypr-cachyos", ".config/hypr"),
+    ("noctalia", ".config/noctalia"),
+    ("zsh", ".zshrc"),
+    # Only the file: Noctalia writes its colors to ~/.config/kitty/themes.
+    ("kitty", ".config/kitty/kitty.conf"),
+    ("noctalia", ".config/kitty/themes/cachyos.conf"),
+    ("nvim", ".config/nvim"),
+    ("starship", ".config/starship.toml"),
+    ("yazi", ".config/yazi"),
+    ("git", ".config/git"),
+)
 
 
 def pacman_lines(*args):

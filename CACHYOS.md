@@ -6,6 +6,8 @@ The Omarchy keys, look and workspaces on CachyOS's Hyprland, with Noctalia as th
   Omarchy versions in `hypr/`, so a change there applies to both systems.
 - `noctalia/.config/noctalia`: the bar. Changes made in Noctalia's settings window are saved in
   `~/.local/state/noctalia/settings.toml` instead and win over this file.
+- `noctalia/.config/kitty/themes/cachyos.conf`: terminal transparency and cursor trail.
+- `zsh`, `kitty`, `nvim`, `starship`, `yazi` and `git`: shared with Omarchy.
 - `extensions/packages-cachyos.txt`: apps.
 
 ```sh

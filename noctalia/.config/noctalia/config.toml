@@ -4,7 +4,7 @@ ui_scale = 1.20
 [bar.default]
 center = [ "media" ]
 concave_edge_corners = true
-end = [ "tray", "ai_usage", "group:g1", "spacer_1", "network", "bluetooth", "volume", "notifications", "spacer_1", "clock", "session" ]
+end = [ "tray", "ai_usage", "temp", "sysmon_2", "sysmon_3", "network", "bluetooth", "volume", "notifications", "clock", "session" ]
 margin_edge = 0
 margin_ends = 0
 radius_bottom_left = 12
@@ -15,13 +15,6 @@ scale = 1.10
 start = [ "spaces" ]
 thickness = 35
 
-    [[bar.default.capsule_group]]
-    border = ""
-    fill = "on_secondary"
-    id = "g1"
-    members = [ "temp", "sysmon_2", "sysmon_3" ]
-    opacity = 1.0
-    padding = 6.0
 
 [shell]
 clipboard_image_action_command = "swash --stdin --name \"swash-$(date +'%Y-%m-%d_%H:%M:%S').png\""
@@ -83,7 +76,10 @@ gpu_poll_seconds = 2
 
 [theme]
 mode = "dark"
-source = "wallpaper"
+# With the black background, the same as the catppuccin-dark Omarchy theme.
+source = "builtin"
+builtin = "Catppuccin"
+pure_black_dark = true
 wallpaper_scheme = "m3-tonal-spot"
 
     [theme.templates]
@@ -97,7 +93,6 @@ provider_limit = 2
 auto_providers = [ "anthropic", "openai" ]
 
 [widget.clock]
-color = "secondary"
 format = "{:%a %e %b %I:%M %p}"
 
 [widget.launcher]
@@ -108,13 +103,10 @@ hide_when_no_media = true
 title_scroll = "on_hover"
 
 [widget.network]
-color = "secondary"
 
 [widget.notifications]
-color = "secondary"
 
 [widget.session]
-color = "error"
 
 # Workspaces with the icons of the apps open on them, for the bar's own monitor.
 [widget.spaces]
@@ -122,6 +114,9 @@ type = "taskbar"
 group_by_workspace = true
 show_workspace_label = true
 hide_empty_workspaces = false
+focused_color = "primary"
+occupied_color = "on_surface"
+empty_color = "outline_variant"
 
 [widget.spacer_1]
 type = "spacer"
@@ -141,11 +136,9 @@ stat = "ram_used"
 type = "sysmon"
 
 [widget.tray]
-capsule = true
-capsule_fill = "on_secondary"
+capsule = false
 
 [widget.volume]
-color = "secondary"
 
 [widget.workspaces]
 active_pill_size = 2.5
