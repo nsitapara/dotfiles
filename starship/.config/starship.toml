@@ -25,6 +25,7 @@ disabled = false
 style = "bg:red fg:crust"
 
 [os.symbols]
+CachyOS = ""
 Windows = ""
 Ubuntu = "󰕈"
 SUSE = ""
