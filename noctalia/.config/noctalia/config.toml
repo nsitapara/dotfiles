@@ -2,11 +2,14 @@
 ui_scale = 1.20
 
 [bar.default]
-# Glassy, the same strength as the Omarchy bar. Keep it above ignore_alpha in windows.lua.
-background_opacity = 0.35
-center = [ "media" ]
+# Transparent, so the widget pills float. It was 0.35 for the glassy bar.
+background_opacity = 0.0
+# Outlines, so the pills stand out from the wallpaper.
+capsule_border = "outline_variant"
+capsule_border_width = 1.0
+center = [ "clock" ]
 concave_edge_corners = true
-end = [ "tray", "ai_usage", "temp", "sysmon_2", "sysmon_3", "network", "bluetooth", "volume", "notifications", "clock", "session" ]
+end = [ "media", "tray", "group:res", "group:thermals", "ai_usage", "group:controls", "notifications" ]
 margin_edge = 0
 margin_ends = 0
 radius_bottom_left = 12
@@ -17,6 +20,26 @@ scale = 1.10
 start = [ "spaces" ]
 thickness = 35
 
+    # Folds to the first member, and unfolds on hover.
+    [[bar.default.capsule_group]]
+    id = "controls"
+    border = "outline_variant"
+    members = [ "volume", "bluetooth", "session" ]
+    accordion = true
+    accordion_direction = "start"
+
+    [[bar.default.capsule_group]]
+    id = "thermals"
+    border = "outline_variant"
+    members = [ "temp", "gpu_temp", "vram" ]
+    accordion = true
+    accordion_direction = "start"
+
+
+    [[bar.default.capsule_group]]
+    id = "res"
+    border = "outline_variant"
+    members = [ "cpu", "gpu", "ram" ]
 
 [shell]
 clipboard_image_action_command = "swash --stdin --name \"swash-$(date +'%Y-%m-%d_%H:%M:%S').png\""
@@ -73,6 +96,11 @@ settings_show_advanced = true
     shortcut = "5"
     variant = "destructive"
 
+# As small as it goes: 600 is the minimum, and tabs opened from the bar have no sidebar.
+[control_center]
+width = 600
+sidebar_section = "none"
+
 [system.monitor]
 gpu_poll_seconds = 2
 
@@ -92,24 +120,32 @@ wallpaper_scheme = "m3-tonal-spot"
 
 # Claude and Codex plan usage. Needs ai-usagebar-bin.
 [widget.ai_usage]
+capsule = true
 type = "felipeartur/ai-usagebar:bar"
 visualization = "gauge"
 provider_limit = 2
 auto_providers = [ "anthropic", "openai" ]
 
 [widget.clock]
-format = "{:%a %e %b %I:%M %p}"
+capsule = true
+format = "{:%a %e · %I:%M}"
 
 [widget.launcher]
 color = "secondary"
 
 [widget.media]
+capsule = true
+# Only the thumbnail. The title slides out on hover.
+peek = true
+circular_album_art = true
+art_size = 20
 hide_when_no_media = true
 title_scroll = "on_hover"
 
 [widget.network]
 
 [widget.notifications]
+capsule = true
 
 [widget.session]
 
@@ -126,22 +162,71 @@ empty_color = "outline_variant"
 [widget.spacer_1]
 type = "spacer"
 
+# Usage, always visible. Click for the graphs.
+[widget.cpu]
+type = "sysmon"
+stat = "cpu_usage"
+custom_image = "~/.config/noctalia/icons/cpu.svg"
+custom_image_colorize = true
+show_value = true
+visualization = "none"
+
+    [widget.cpu.actions]
+    left = "panel-toggle control-center system"
+
+[widget.gpu]
+type = "sysmon"
+stat = "gpu_usage"
+custom_image = "~/.config/noctalia/icons/gpu.svg"
+custom_image_colorize = true
+show_value = true
+visualization = "none"
+
+    [widget.gpu.actions]
+    left = "panel-toggle control-center system"
+
+[widget.ram]
+type = "sysmon"
+stat = "ram_pct"
+custom_image = "~/.config/noctalia/icons/ram.svg"
+custom_image_colorize = true
+show_value = true
+visualization = "none"
+
+    [widget.ram.actions]
+    left = "panel-toggle control-center system"
+
+# Temperatures and VRAM, in the "thermals" fold-out.
 [widget.temp]
-show_value = false
+type = "sysmon"
+stat = "cpu_temp"
+show_value = true
 
-[widget.sysmon_2]
-glyph = "gpu-usage"
-show_value = false
+    [widget.temp.actions]
+    left = "panel-toggle control-center system"
+
+[widget.gpu_temp]
+type = "sysmon"
 stat = "gpu_temp"
-type = "sysmon"
+show_value = true
+custom_label = "GPU"
+show_glyph = false
 
-[widget.sysmon_3]
-glyph = "cpu-2"
-stat = "ram_used"
+    [widget.gpu_temp.actions]
+    left = "panel-toggle control-center system"
+
+[widget.vram]
 type = "sysmon"
+stat = "gpu_vram"
+show_value = true
+custom_label = "VRAM"
+show_glyph = false
+
+    [widget.vram.actions]
+    left = "panel-toggle control-center system"
 
 [widget.tray]
-capsule = false
+capsule = true
 
 [widget.volume]
 
