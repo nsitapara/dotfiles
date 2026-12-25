@@ -11,6 +11,8 @@ lazydocker
 btop
 gnome-calculator
 nuvio-desktop
+# Nuvio plays video with it, but its package doesn't say so
+mpv
 
 # Desktop apps
 visual-studio-code-bin
