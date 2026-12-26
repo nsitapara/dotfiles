@@ -97,3 +97,5 @@ fi
 
 # Antigravity CLI (agy) and other user-installed commands
 export PATH="$HOME/.local/bin:$PATH"
+
+alias ssh_USB='ssh USB'
