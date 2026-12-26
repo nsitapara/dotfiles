@@ -25,6 +25,8 @@ visual-studio-code-bin
 t3code-bin
 localsend
 ark
+# Takes over Zen's downloads, with its browser extension
+gopeed-bin
 # Daily update check
 cachy-update
 

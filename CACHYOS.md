@@ -24,9 +24,9 @@ sudo ./scripts/setup-cachyos-system   # login, keyring, firewall and login shell
 hyprctl reload && noctalia msg config-reload
 ```
 
-`setup-cachyos` also sets up fzf-tab, the wallpapers, the AI usage plugin and VS Code. Run it from the
-desktop, and again after installing VS Code. `setup-cachyos-system` turns on login without a password;
-add `--no-autologin` on a laptop or a shared machine.
+`setup-cachyos` also sets up fzf-tab, Gopeed in Zen, the wallpapers, the AI usage plugin and VS Code.
+Run it from the desktop, and again after installing VS Code. `setup-cachyos-system` turns on login
+without a password; add `--no-autologin` on a laptop or a shared machine.
 
 Then, by hand:
 
@@ -40,6 +40,9 @@ flatpak install --user flathub com.stremio.Stremio
 
 A password login unlocks the keyring, so apps don't ask for its password. If it still asks, tick
 "Automatically unlock this keyring whenever I'm logged in" once.
+
+For downloads in Gopeed, add its extension to Zen, open Gopeed once and restart Zen. Leave the
+extension's remote download off. `setup-cachyos` links the file that connects the two.
 
 Wallpapers go in `~/Pictures/Wallpapers`, and Super+Ctrl+W picks one.
 

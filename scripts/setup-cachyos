@@ -2,7 +2,8 @@
 """Set up the CachyOS desktop: link the saved settings, install apps.
 
   setup-cachyos             link the settings (existing ones are backed up), and set up
-                            the default browser, fzf-tab, wallpapers and VS Code
+                            the default browser, Gopeed in Zen, fzf-tab, wallpapers
+                            and VS Code
   setup-cachyos --packages  install the missing apps instead
   setup-cachyos --check     change nothing, show what either would do
 
@@ -113,6 +114,18 @@ def default_browser(dry_run):
             subprocess.run(("xdg-mime", "default", BROWSER, *wrong), check=True)
 
 
+def gopeed(dry_run):
+    # Gopeed saves its browser bridge as *.moz.json, but Zen only looks for <name>.json.
+    # The link can come first: Gopeed writes the file it points to when it starts.
+    target = Path.home() / ".mozilla/native-messaging-hosts/com.gopeed.gopeed.json"
+    if target.exists() or target.is_symlink():
+        return
+    print("Link: Gopeed's browser bridge, so Zen can send it downloads")
+    if not dry_run:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.symlink_to("com.gopeed.gopeed.moz.json")
+
+
 def dark_apps(dry_run):
     for key, value in INTERFACE.items():
         current = output("gsettings", "get", "org.gnome.desktop.interface", key).strip().strip("'")
@@ -169,7 +182,7 @@ def main():
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args()
     if args.check or not args.packages:
-        for step in (link, fzf_tab, wallpapers, default_browser, dark_apps, ai_usage, vscode):
+        for step in (link, fzf_tab, wallpapers, default_browser, gopeed, dark_apps, ai_usage, vscode):
             step(args.check)
     if args.check or args.packages:
         packages(args.check)
