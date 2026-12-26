@@ -19,6 +19,8 @@ radius_top_right = 0
 scale = 1.10
 start = [ "spaces" ]
 thickness = 35
+# Leaves 4 px above and below the pills, matching the window gaps in hypr/looknfeel.lua.
+capsule_thickness = 0.77
 
     # Folds to the first member, and unfolds on hover.
     [[bar.default.capsule_group]]

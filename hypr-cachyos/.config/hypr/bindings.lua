@@ -152,7 +152,7 @@ local gapless = false
 o.bind("SUPER + SHIFT + BACKSPACE", "Toggle window gaps", function()
   gapless = not gapless
   hl.config({
-    general = { gaps_in = gapless and 0 or 5, gaps_out = gapless and 0 or 5, border_size = gapless and 0 or 2 },
+    general = { gaps_in = gapless and 0 or 2, gaps_out = gapless and 0 or { top = 0, right = 4, bottom = 4, left = 4 }, border_size = gapless and 0 or 2 },
     decoration = { rounding = gapless and 0 or 8 },
   })
 end)

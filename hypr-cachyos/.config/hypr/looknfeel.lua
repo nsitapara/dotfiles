@@ -6,8 +6,10 @@ local inactive_border = "rgba(595959aa)"
 
 hl.config({
   general = {
-    gaps_in = 5,
-    gaps_out = 5,
+    -- Neighbours add up, so windows sit 4 apart like every other gap.
+    gaps_in = 2,
+    -- No gap on top, so the bar pills sit centered between the screen edge and the windows.
+    gaps_out = { top = 0, right = 4, bottom = 4, left = 4 },
     border_size = 2,
     col = { active_border = active_border, inactive_border = inactive_border },
     resize_on_border = true,
