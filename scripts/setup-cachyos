@@ -1,15 +1,22 @@
 #!/usr/bin/env python3
 """Set up the CachyOS desktop: link the saved settings, install apps.
 
-  setup-cachyos             link the settings (existing ones are backed up)
+  setup-cachyos             link the settings (existing ones are backed up), and set up
+                            the default browser, fzf-tab, wallpapers and VS Code
   setup-cachyos --packages  install the missing apps instead
   setup-cachyos --check     change nothing, show what either would do
+
+Safe to rerun. setup-cachyos-system does the parts that need root.
 """
 
 import argparse
+import configparser
 from datetime import datetime
+import os
 from pathlib import Path
+import shutil
 import subprocess
+import tempfile
 
 from restore_omarchy import link_directory
 
@@ -25,18 +32,113 @@ LINKS = (
     ("starship", ".config/starship.toml"),
     ("yazi", ".config/yazi"),
     ("git", ".config/git"),
+    ("cachyos", ".config/uwsm/env"),
+    ("cachyos", ".config/xdg-terminals.list"),
+    ("cachyos", ".config/autostart/localsend_app.desktop"),
 )
+FZF_TAB = ("https://github.com/Aloxaf/fzf-tab", "24105b15714bfec37989ed5c5b6e60f572253019")
+WALLPAPER = "1-dark-forest.jpg"
+AI_USAGE = "felipeartur/ai-usagebar"
+BROWSER = "zen.desktop"
+# mimeapps.list isn't linked, since apps rewrite it when they register themselves.
+BROWSER_TYPES = (
+    "x-scheme-handler/http", "x-scheme-handler/https", "x-scheme-handler/chrome",
+    "text/html", "application/xhtml+xml",
+    *(f"application/x-extension-{name}" for name in ("htm", "html", "shtml", "xhtml", "xht")),
+)
+INTERFACE = {"color-scheme": "prefer-dark", "gtk-theme": "adw-gtk3-dark"}
+
+
+def output(*args):
+    try:
+        return subprocess.run(args, check=False, text=True, stdout=subprocess.PIPE,
+                              stderr=subprocess.DEVNULL).stdout
+    except FileNotFoundError:
+        return ""
 
 
 def pacman_lines(*args):
-    return set(subprocess.run(("pacman", *args), check=False, text=True,
-                              stdout=subprocess.PIPE).stdout.split())
+    return set(output("pacman", *args).split())
 
 
 def link(dry_run):
     backups = Path.home() / ".local/state/dotfiles-backups/cachyos" / f"{datetime.now():%Y%m%d-%H%M%S}"
     for package, relative in LINKS:
         link_directory(REPO / package / relative, Path.home() / relative, backups, dry_run)
+
+
+def clone(url, revision, target):
+    subprocess.run(("git", "clone", "-q", "--", url, str(target)), check=True)
+    subprocess.run(("git", "-C", str(target), "reset", "-q", "--hard", revision), check=True)
+
+
+def fzf_tab(dry_run):
+    target = Path.home() / "Documents/fzf-tab"
+    if target.exists():
+        return
+    print(f"Missing: fzf-tab, which .zshrc loads from {target}")
+    if not dry_run:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=target.parent) as stage:
+            clone(*FZF_TAB, Path(stage) / "fzf-tab")
+            (Path(stage) / "fzf-tab").rename(target)
+
+
+def wallpapers(dry_run):
+    target = Path.home() / "Pictures/Wallpapers"
+    if target.is_dir() and any(target.iterdir()):
+        return
+    print(f"Missing: wallpapers in {target}")
+    if dry_run:
+        return
+    themes = [line.split() for line in (REPO / "extensions/themes.txt").read_text().splitlines()]
+    _, url, revision = next(line for line in themes if line and line[0] == "catppuccin-dark")
+    with tempfile.TemporaryDirectory() as stage:
+        clone(url, revision, Path(stage) / "theme")
+        shutil.copytree(Path(stage) / "theme/backgrounds", target, dirs_exist_ok=True)
+    if subprocess.run(("noctalia", "msg", "wallpaper-set", str(target / WALLPAPER)), check=False).returncode:
+        print("Noctalia isn't running: pick a wallpaper with Super+Ctrl+W after login")
+
+
+def default_browser(dry_run):
+    config = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
+    apps = configparser.ConfigParser(strict=False, interpolation=None, delimiters=("=",))
+    apps.optionxform = str
+    apps.read(config / "mimeapps.list")
+    wrong = [kind for kind in BROWSER_TYPES
+             if apps.get("Default Applications", kind, fallback="").split(";")[0] != BROWSER]
+    if wrong:
+        print("Make Zen the default for:", *wrong)
+        if not dry_run:
+            subprocess.run(("xdg-mime", "default", BROWSER, *wrong), check=True)
+
+
+def dark_apps(dry_run):
+    for key, value in INTERFACE.items():
+        current = output("gsettings", "get", "org.gnome.desktop.interface", key).strip().strip("'")
+        if current != value:
+            print(f"Set {key} to {value}")
+            if not dry_run:
+                subprocess.run(("gsettings", "set", "org.gnome.desktop.interface", key, value), check=True)
+
+
+def ai_usage(dry_run):
+    plugins = output("noctalia", "msg", "plugins", "list").splitlines()
+    state = next((line.split()[-1] for line in plugins if line.startswith(AI_USAGE + " ")), None)
+    if state == "enabled":
+        return
+    print("Missing: AI usage in the bar" + ("" if state else ". Run this again once Noctalia is running"))
+    if state and not dry_run:
+        subprocess.run(("noctalia", "msg", "plugins", "enable", AI_USAGE), check=True)
+
+
+def vscode(dry_run):
+    if not shutil.which("code"):
+        print("VS Code isn't installed yet. Run this again after installing it.")
+        return
+    command = [str(REPO / "scripts/setup-extensions"), "--vscode"]
+    # With --check, it exits with 1 when something is missing.
+    subprocess.run(command + ["--check"] * dry_run, check=not dry_run)
 
 
 def packages(dry_run):
@@ -54,6 +156,11 @@ def packages(dry_run):
         print("AUR only, review then install by hand: yay -S", *aur)
     if not missing:
         print("All apps are installed.")
+    # From cachy-update: checks for updates once a day.
+    if output("systemctl", "--user", "is-enabled", "arch-update.timer").strip() != "enabled":
+        print("Turn on the daily update check")
+        if not dry_run:
+            subprocess.run(("systemctl", "--user", "enable", "--now", "arch-update.timer"), check=True)
 
 
 def main():
@@ -62,7 +169,8 @@ def main():
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args()
     if args.check or not args.packages:
-        link(args.check)
+        for step in (link, fzf_tab, wallpapers, default_browser, dark_apps, ai_usage, vscode):
+            step(args.check)
     if args.check or args.packages:
         packages(args.check)
 

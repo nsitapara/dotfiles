@@ -1,0 +1,82 @@
+#!/usr/bin/env bash
+# The parts of the CachyOS setup that need root. Safe to rerun.
+#   sudo setup-cachyos-system                 make the changes below
+#   sudo setup-cachyos-system --no-autologin  the same, but keep asking for a password at boot
+#   setup-cachyos-system --check              change nothing, show what would change
+#
+# - greetd logs you in to Hyprland at boot, without a password. Leave this out on a laptop.
+# - A password login also unlocks the keyring.
+# - The firewall lets LocalSend receive files from the local network.
+# - zsh becomes your login shell.
+set -euo pipefail
+
+check=0 autologin=1
+for arg in "$@"; do
+    case "$arg" in
+        --check) check=1 ;;
+        --no-autologin) autologin=0 ;;
+        *) sed -n '2,10s/^# \{0,1\}//p' "$0"; exit 2 ;;
+    esac
+done
+(( check || EUID == 0 )) || { echo "Run with sudo" >&2; exit 1; }
+user="${SUDO_USER:-$(id -un)}"
+[[ "$user" != root ]] || { echo "Run with sudo from your own account" >&2; exit 1; }
+etc="${ETC:-/etc}" # tests use their own
+
+new="$(mktemp)"
+trap 'rm -f "$new"' EXIT
+
+# Shows how $new differs from a file, then puts it in place.
+apply() {
+    cmp -s "$1" "$new" && return
+    diff -u "$1" "$new" || true
+    (( check )) && return
+    cp -p "$1" "$1.bak.$(date +%Y%m%d-%H%M%S)"
+    cat "$new" >"$1"
+}
+
+[[ -f "$etc/greetd/config.toml" && -f "$etc/pam.d/greetd" ]] || { echo "greetd isn't installed" >&2; exit 1; }
+
+if (( autologin )) && ! grep -q '^\[initial_session\]' "$etc/greetd/config.toml"; then
+    cat "$etc/greetd/config.toml" - >"$new" <<END
+
+[initial_session]
+command = "env XDG_SESSION_TYPE=wayland uwsm start -e -D Hyprland hyprland.desktop"
+user = "$user"
+END
+    apply "$etc/greetd/config.toml"
+fi
+
+# The leading "-" and "optional" mean that a missing keyring can't block the login.
+if ! grep -q pam_gnome_keyring "$etc/pam.d/greetd"; then
+    awk '{ print }
+         $1 == "auth" && $3 == "system-local-login" { print "-auth      optional     pam_gnome_keyring.so" }
+         $1 == "session" && $3 == "system-local-login" { print "-session   optional     pam_gnome_keyring.so auto_start" }
+        ' "$etc/pam.d/greetd" >"$new"
+    if (( $(grep -c pam_gnome_keyring "$new" || true) == 2 )); then
+        apply "$etc/pam.d/greetd"
+    else
+        echo "$etc/pam.d/greetd isn't the usual file, so the keyring wasn't added" >&2
+    fi
+fi
+
+if ! grep -qs 'tuple ### allow tcp 53317' "$etc/ufw/user.rules"; then
+    device="$(ip -4 route show default | awk '{ print $5; exit }')"
+    network="$(ip -4 route show dev "${device:-none}" scope link 2>/dev/null | awk '$1 ~ "/" { print $1; exit }' || true)"
+    if [[ -z "$network" ]]; then
+        echo "No local network found, so LocalSend wasn't allowed" >&2
+    else
+        echo "Allow LocalSend from $network"
+        if (( ! check )); then
+            ufw allow from "$network" to any port 53317 proto tcp comment LocalSend
+            ufw allow from "$network" to any port 53317 proto udp comment LocalSend
+        fi
+    fi
+fi
+
+if [[ "$(getent passwd "$user" | cut -d: -f7)" != */zsh ]]; then
+    echo "Make zsh the login shell of $user"
+    (( check )) || usermod --shell /usr/bin/zsh "$user"
+fi
+
+if (( check )); then echo "Check complete, nothing was changed."; else echo "System settings are in place."; fi

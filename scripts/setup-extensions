@@ -3,6 +3,7 @@
 # that restore-omarchy handles: packages, extra themes, VS Code extensions and settings.
 #   setup-extensions             install whatever is missing (safe to rerun)
 #   setup-extensions --check     change nothing; exit 1 if anything is missing
+#   setup-extensions --vscode [--check]  only VS Code, for CachyOS
 #   setup-extensions --snapshot  record the installed VS Code extensions and settings
 set -euo pipefail
 
@@ -10,12 +11,17 @@ repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 lists="$repo/extensions"
 code_settings="${XDG_CONFIG_HOME:-$HOME/.config}/Code/User/settings.json"
 themes_dir="$HOME/.config/omarchy/themes"
+vscode_only=0
+if [[ "${1:-}" == --vscode ]]; then
+    vscode_only=1
+    shift
+fi
 mode="${1:-install}"
 missing=0
 
 case "$mode" in
     install|--check|--snapshot) ;;
-    *) sed -n '2,6s/^# \{0,1\}//p' "$0"; exit 2 ;;
+    *) sed -n '2,7s/^# \{0,1\}//p' "$0"; exit 2 ;;
 esac
 
 entries() { grep -vE '^[[:space:]]*(#|$)' "$1"; }
@@ -37,6 +43,7 @@ if [[ "$mode" == --snapshot ]]; then
     exit 0
 fi
 
+if (( ! vscode_only )); then
 mapfile -t wanted < <(entries "$lists/packages.txt")
 packages=()
 aur=()
@@ -65,6 +72,7 @@ while read -r name url revision; do
         rm -rf "$stage"
     fi
 done < <(entries "$lists/themes.txt")
+fi
 
 if command -v code &>/dev/null; then
     installed="$(code --list-extensions)"
@@ -77,9 +85,12 @@ if command -v code &>/dev/null; then
 fi
 
 # Saved keys win; anything else already in the live file is kept.
+# Omarchy sets the color theme. Elsewhere, start with the one that matches the desktop.
+defaults='{}'
+(( vscode_only )) && defaults='{"workbench.colorTheme": "Catppuccin Mocha"}'
 current='{}'
 [[ -s "$code_settings" ]] && current="$(<"$code_settings")"
-if ! merged="$(jq -S --slurpfile saved "$lists/vscode-settings.json" '. + $saved[0]' <<<"$current" 2>/dev/null)"; then
+if ! merged="$(jq -S --slurpfile saved "$lists/vscode-settings.json" --argjson defaults "$defaults" '$defaults + . + $saved[0]' <<<"$current" 2>/dev/null)"; then
     echo "VS Code settings contain comments or invalid JSON; merge $lists/vscode-settings.json by hand" >&2
     missing=1
 elif [[ "$merged" != "$(jq -S . <<<"$current")" ]] && need "saved VS Code settings"; then
@@ -89,7 +100,7 @@ elif [[ "$merged" != "$(jq -S . <<<"$current")" ]] && need "saved VS Code settin
 fi
 
 if (( ! missing )); then
-    echo "Extensions, themes and packages are all in place."
+    if (( vscode_only )); then echo "VS Code is set up."; else echo "Extensions, themes and packages are all in place."; fi
 elif [[ "$mode" == --check ]]; then
     exit 1
 fi

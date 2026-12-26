@@ -127,6 +127,12 @@ settings_show_advanced = true
 width = 600
 sidebar_section = "none"
 
+    [control_center.calendar]
+    show_events_card = false
+
+[lockscreen_widgets]
+enabled = false
+
 [system.monitor]
 gpu_poll_seconds = 2
 
@@ -135,10 +141,9 @@ directory = "~/Pictures/Wallpapers"
 
 [theme]
 mode = "dark"
-# With the black background, the same as the catppuccin-dark Omarchy theme.
 source = "builtin"
 builtin = "Catppuccin"
-pure_black_dark = true
+pure_black_dark = false
 wallpaper_scheme = "m3-tonal-spot"
 
     [theme.templates]

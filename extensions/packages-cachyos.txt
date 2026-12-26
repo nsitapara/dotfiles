@@ -1,6 +1,12 @@
 # Apps for the CachyOS desktop. scripts/setup-cachyos installs what the
 # repositories provide and lists the rest for review. One per line.
 
+# The desktop itself, as CachyOS's installer sets it up
+cachyos-hypr-noctalia
+xdg-terminal-exec
+# Used by the key bindings and setup scripts
+jq
+
 # Opened by key bindings in hypr-cachyos
 google-chrome
 zen-browser-bin
@@ -18,11 +24,16 @@ mpv
 visual-studio-code-bin
 t3code-bin
 localsend
+ark
+# Daily update check
+cachy-update
 
 # Games
 steam
 lutris
 umu-launcher
+cachyos-gaming-meta
+cachyos-gaming-applications
 # Steam and Lutris bring their own Proton, so no separate Wine.
 
 # Terminal and development
@@ -52,6 +63,7 @@ ttf-jetbrains-mono-nerd
 
 # Lets GitHub Desktop, Slack, Chrome and VS Code save sign-ins
 gnome-keyring
+seahorse
 
 # AI usage in the bar, with Noctalia's felipeartur/ai-usagebar plugin
 ai-usagebar-bin
