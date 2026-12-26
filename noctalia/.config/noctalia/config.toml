@@ -185,6 +185,8 @@ hide_empty_workspaces = false
 focused_color = "primary"
 occupied_color = "outline_variant"
 empty_color = "outline_variant"
+# Rounded squares instead of the automatic circles and pills.
+capsule_radius = 8
 
 [widget.spacer_1]
 type = "spacer"
