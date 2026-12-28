@@ -9,7 +9,7 @@ capsule_border = "outline_variant"
 capsule_border_width = 1.0
 center = [ "clock" ]
 concave_edge_corners = true
-end = [ "media", "tray", "group:res", "group:thermals", "ai_usage", "group:controls", "notifications" ]
+end = [ "media", "tray", "group:res", "group:thermals", "llm", "ai_usage", "group:controls", "notifications" ]
 margin_edge = 0
 margin_ends = 0
 radius_bottom_left = 12
@@ -159,6 +159,12 @@ auto_providers = [ "anthropic", "openai" ]
 
 [plugin_settings."felipeartur/ai-usagebar"]
 panel_placement = "floating"
+
+# Local model: off, asleep, ready or working. Click to start, stop or switch.
+# The plugin is in ~/Projects/local-llm/noctalia.
+[widget.llm]
+capsule = true
+type = "local/llm:bar"
 
 [widget.clock]
 capsule = true
